@@ -1,0 +1,1013 @@
+package com.jaafar.drop.ui.screens
+
+import android.annotation.SuppressLint
+import android.webkit.DownloadListener
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Http
+import androidx.compose.material.icons.rounded.PhonelinkSetup
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.WifiTethering
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.jaafar.drop.data.AppStrings
+import com.jaafar.drop.data.FileCatalogRepository
+import com.jaafar.drop.model.ActiveTransferState
+import com.jaafar.drop.model.AppLanguage
+import com.jaafar.drop.model.FtpRemoteEntry
+import com.jaafar.drop.model.NetworkTelemetry
+import com.jaafar.drop.model.PeerDevice
+import com.jaafar.drop.model.ShareableFile
+import com.jaafar.drop.model.TransferMode
+import com.jaafar.drop.model.TransferStatus
+import com.jaafar.drop.network.HotspotSessionInfo
+import com.jaafar.drop.network.ShareItProbeResult
+import com.jaafar.drop.network.WebShareStatus
+import com.jaafar.drop.ui.components.QrBitmapImage
+import com.jaafar.drop.ui.theme.LiquidGlassBadge
+import com.jaafar.drop.ui.theme.LiquidGlassButton
+import com.jaafar.drop.ui.theme.LiquidGlassCard
+import com.jaafar.drop.ui.theme.LiquidRadarPulse
+import com.jaafar.drop.ui.theme.LiquidSpeedSparkline
+import com.jaafar.drop.ui.theme.LocalGlassSettings
+
+@Composable
+fun TransferSessionScreen(
+    strings: AppStrings,
+    language: AppLanguage,
+    activeMode: TransferMode,
+    telemetry: NetworkTelemetry,
+    hotspot: HotspotSessionInfo,
+    transferState: ActiveTransferState,
+    receiverListening: Boolean,
+    discoveredPeers: List<PeerDevice>,
+    selectedFiles: List<ShareableFile>,
+    jaafardropQrPayload: String,
+    webShareStatus: WebShareStatus,
+    ftpConnected: Boolean,
+    ftpCurrentPath: String,
+    ftpEntries: List<FtpRemoteEntry>,
+    ftpStatusText: String,
+    ftpServerRunning: Boolean,
+    ftpServerUrl: String,
+    shareMeDirectReceiving: Boolean,
+    shareMeDirectLog: List<String>,
+    shareItProbe: ShareItProbeResult?,
+    shareItStatus: String,
+    shareItPortalUrl: String?,
+    onSelectMode: (TransferMode) -> Unit,
+    onOpenQrScanner: () -> Unit,
+    onStart5GhzGroup: () -> Unit,
+    onStartLocalHotspot: () -> Unit,
+    onStopAllBroadcasts: () -> Unit,
+    onStartPeerDiscovery: () -> Unit,
+    onSendToPeer: (PeerDevice) -> Unit,
+    onSendToManualIp: (String, Int) -> Unit,
+    onCancelTransfer: () -> Unit,
+    onConnectFtp: (String, Int, String, String) -> Unit,
+    onDisconnectFtp: () -> Unit,
+    onDownloadFtpEntry: (FtpRemoteEntry) -> Unit,
+    onUploadSelectedFtp: () -> Unit,
+    onToggleFtpServer: () -> Unit,
+    onToggleShareMe8181Receiver: () -> Unit,
+    onSendShareMe8181: (String, Int) -> Unit,
+    onProbeShareIt: (String?) -> Unit,
+    onDownloadShareItUrl: (String, String) -> Unit,
+    onOpenShareItPortal: (String) -> Unit,
+    onCloseShareItPortal: () -> Unit,
+    onStartWebShare: () -> Unit,
+    onStopWebShare: () -> Unit,
+    onBeamAppQr: () -> Unit
+) {
+    val isArabic = language == AppLanguage.AR
+    val settings = LocalGlassSettings.current
+    val preset = settings.preset
+    val accent = Color(settings.activeAccent)
+    val textPrimary = Color(preset.textPrimary)
+    val textSecondary = Color(preset.textSecondary)
+
+    val modeItems = listOf(
+        TransferMode.JAAFARDROP to "Jaafardrop 5GHz",
+        TransferMode.SHAREME to "ShareMe",
+        TransferMode.SHAREIT to "SHAREit",
+        TransferMode.WEBSHARE to "WebShare"
+    )
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 115.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Mode Switcher Bar
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                modeItems.forEach { (mode, title) ->
+                    val active = mode == activeMode
+                    val shape = RoundedCornerShape(999.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(shape)
+                            .background(if (active) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, if (active) accent else Color.White.copy(alpha = 0.16f), shape)
+                            .clickable { onSelectMode(mode) }
+                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            color = if (active) textPrimary else textSecondary,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        // Live Transfer Progress Card (always visible during or right after transfer)
+        if (transferState.status != TransferStatus.IDLE) {
+            item {
+                LiquidGlassCard(highlightAccent = accent) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = transferState.currentFileName.ifBlank { transferState.peerName },
+                                    color = textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = transferState.statusMessage,
+                                    color = textSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            LiquidGlassBadge(
+                                text = String.format("%.1f MB/s", transferState.currentSpeedMbps),
+                                color = Color(0xFF34D399)
+                            )
+                        }
+
+                        LinearProgressIndicator(
+                            progress = { transferState.progressFraction },
+                            color = accent,
+                            trackColor = Color.White.copy(alpha = 0.12f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                        )
+
+                        if (transferState.speedSamples.size >= 2) {
+                            LiquidSpeedSparkline(
+                                samples = transferState.speedSamples,
+                                accentColor = accent,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${FileCatalogRepository.formatSize(transferState.bytesTransferred)} / ${FileCatalogRepository.formatSize(transferState.totalBytes)} • Peak ${String.format("%.1f", transferState.peakSpeedMbps)} MB/s",
+                                color = textSecondary,
+                                fontSize = 11.sp
+                            )
+                            if (transferState.status == TransferStatus.TRANSFERRING || transferState.status == TransferStatus.CONNECTING) {
+                                LiquidGlassButton(
+                                    text = strings.cancelTransfer,
+                                    isPrimary = false,
+                                    accentColor = Color(0xFFFB7185),
+                                    onClick = onCancelTransfer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Active Mode Body
+        when (activeMode) {
+            TransferMode.JAAFARDROP -> {
+                item {
+                    Jaafardrop5GhzSection(
+                        strings = strings,
+                        isArabic = isArabic,
+                        hotspot = hotspot,
+                        telemetry = telemetry,
+                        receiverListening = receiverListening,
+                        selectedCount = selectedFiles.size,
+                        qrPayload = jaafardropQrPayload,
+                        discoveredPeers = discoveredPeers,
+                        onOpenQrScanner = onOpenQrScanner,
+                        onStart5GhzGroup = onStart5GhzGroup,
+                        onStartLocalHotspot = onStartLocalHotspot,
+                        onStopAll = onStopAllBroadcasts,
+                        onDiscoverPeers = onStartPeerDiscovery,
+                        onSendToPeer = onSendToPeer,
+                        onSendManualIp = onSendToManualIp
+                    )
+                }
+            }
+
+            TransferMode.SHAREME -> {
+                item {
+                    ShareMeBridgeSection(
+                        strings = strings,
+                        isArabic = isArabic,
+                        telemetry = telemetry,
+                        ftpConnected = ftpConnected,
+                        ftpCurrentPath = ftpCurrentPath,
+                        ftpEntries = ftpEntries,
+                        ftpStatusText = ftpStatusText,
+                        ftpServerRunning = ftpServerRunning,
+                        ftpServerUrl = ftpServerUrl,
+                        shareMeDirectReceiving = shareMeDirectReceiving,
+                        shareMeDirectLog = shareMeDirectLog,
+                        onOpenQrScanner = onOpenQrScanner,
+                        onConnectFtp = onConnectFtp,
+                        onDisconnectFtp = onDisconnectFtp,
+                        onDownloadEntry = onDownloadFtpEntry,
+                        onUploadSelected = onUploadSelectedFtp,
+                        onToggleFtpServer = onToggleFtpServer,
+                        onToggle8181Receiver = onToggleShareMe8181Receiver,
+                        onSend8181 = onSendShareMe8181
+                    )
+                }
+            }
+
+            TransferMode.SHAREIT -> {
+                item {
+                    ShareItBridgeSection(
+                        strings = strings,
+                        isArabic = isArabic,
+                        telemetry = telemetry,
+                        probe = shareItProbe,
+                        statusText = shareItStatus,
+                        onOpenQrScanner = onOpenQrScanner,
+                        onProbe = onProbeShareIt,
+                        onDownloadLink = onDownloadShareItUrl,
+                        onOpenPortal = onOpenShareItPortal,
+                        onBeamJaafardrop = onBeamAppQr
+                    )
+                }
+            }
+
+            TransferMode.WEBSHARE -> {
+                item {
+                    WebShareSection(
+                        strings = strings,
+                        isArabic = isArabic,
+                        status = webShareStatus,
+                        hotspot = hotspot,
+                        selectedCount = selectedFiles.size,
+                        onStart = onStartWebShare,
+                        onStop = onStopWebShare,
+                        onStartHotspot = onStartLocalHotspot
+                    )
+                }
+            }
+        }
+    }
+
+    if (!shareItPortalUrl.isNullOrBlank()) {
+        ShareItPortalDialog(
+            url = shareItPortalUrl,
+            isArabic = isArabic,
+            onDismiss = onCloseShareItPortal,
+            onDownloadTriggered = { dlUrl, suggested ->
+                onDownloadShareItUrl(dlUrl, suggested)
+            }
+        )
+    }
+}
+
+@Composable
+private fun Jaafardrop5GhzSection(
+    strings: AppStrings,
+    isArabic: Boolean,
+    hotspot: HotspotSessionInfo,
+    telemetry: NetworkTelemetry,
+    receiverListening: Boolean,
+    selectedCount: Int,
+    qrPayload: String,
+    discoveredPeers: List<PeerDevice>,
+    onOpenQrScanner: () -> Unit,
+    onStart5GhzGroup: () -> Unit,
+    onStartLocalHotspot: () -> Unit,
+    onStopAll: () -> Unit,
+    onDiscoverPeers: () -> Unit,
+    onSendToPeer: (PeerDevice) -> Unit,
+    onSendManualIp: (String, Int) -> Unit
+) {
+    val settings = LocalGlassSettings.current
+    val accent = Color(settings.activeAccent)
+    val textPrimary = Color(settings.preset.textPrimary)
+    val textSecondary = Color(settings.preset.textSecondary)
+    var manualIp by remember { mutableStateOf("192.168.49.1") }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LiquidGlassCard {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LiquidRadarPulse(
+                    active = hotspot.active || receiverListening,
+                    accentColor = accent,
+                    centerLabel = if (hotspot.frequencyMhz >= 4900) "5 GHz" else "TURBO",
+                    modifier = Modifier.size(130.dp)
+                )
+                Text(
+                    text = strings.radarDiscoverTitle,
+                    color = textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                if (hotspot.active) {
+                    Text(
+                        text = "${hotspot.type} • SSID: ${hotspot.ssid}\nIP: ${hotspot.hostIp} • Pass: ${hotspot.passphrase}",
+                        color = Color(0xFF34D399),
+                        fontSize = 12.sp
+                    )
+                    QrBitmapImage(
+                        payload = qrPayload,
+                        modifier = Modifier.size(190.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LiquidGlassButton(
+                        text = strings.start5GhzGroup,
+                        icon = Icons.Rounded.Bolt,
+                        isPrimary = true,
+                        onClick = onStart5GhzGroup,
+                        modifier = Modifier.weight(1f)
+                    )
+                    LiquidGlassButton(
+                        text = strings.scanQrConnect,
+                        icon = Icons.Rounded.QrCodeScanner,
+                        isPrimary = false,
+                        onClick = onOpenQrScanner,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LiquidGlassButton(
+                        text = strings.startLocalHotspot,
+                        icon = Icons.Rounded.WifiTethering,
+                        isPrimary = false,
+                        onClick = onStartLocalHotspot,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (hotspot.active || receiverListening) {
+                        LiquidGlassButton(
+                            text = strings.stopHotspot,
+                            icon = Icons.Rounded.Stop,
+                            isPrimary = false,
+                            accentColor = Color(0xFFFB7185),
+                            onClick = onStopAll,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        LiquidGlassButton(
+                            text = if (isArabic) "بحث رادار" else "Scan Radar",
+                            icon = Icons.Rounded.Radar,
+                            isPrimary = false,
+                            onClick = onDiscoverPeers,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Nearby Devices
+        LiquidGlassCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(strings.nearbyDevices, color = textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    LiquidGlassButton(
+                        text = if (isArabic) "تحديث" else "Refresh",
+                        isPrimary = false,
+                        onClick = onDiscoverPeers
+                    )
+                }
+                if (discoveredPeers.isEmpty()) {
+                    Text(strings.scanningPeers, color = textSecondary, fontSize = 12.sp)
+                } else {
+                    discoveredPeers.forEach { peer ->
+                        LiquidGlassCard(
+                            cornerRadius = 16.dp,
+                            contentPadding = PaddingValues(12.dp),
+                            onClick = { onSendToPeer(peer) }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(peer.name, color = textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(
+                                        text = "${peer.bandLabel} • ${peer.ipAddress.ifBlank { peer.p2pDeviceAddress }}",
+                                        color = textSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                LiquidGlassBadge(
+                                    text = if (selectedCount > 0) "${strings.sendNow} ($selectedCount)" else "Connect",
+                                    color = accent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Manual IP Send
+        LiquidGlassCard {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(strings.connectManualIp, color = textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = manualIp,
+                        onValueChange = { manualIp = it },
+                        label = { Text("IP (e.g. 192.168.49.1)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    LiquidGlassButton(
+                        text = strings.sendNow,
+                        icon = Icons.AutoMirrored.Rounded.Send,
+                        onClick = { onSendManualIp(manualIp, 47777) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareMeBridgeSection(
+    strings: AppStrings,
+    isArabic: Boolean,
+    telemetry: NetworkTelemetry,
+    ftpConnected: Boolean,
+    ftpCurrentPath: String,
+    ftpEntries: List<FtpRemoteEntry>,
+    ftpStatusText: String,
+    ftpServerRunning: Boolean,
+    ftpServerUrl: String,
+    shareMeDirectReceiving: Boolean,
+    shareMeDirectLog: List<String>,
+    onOpenQrScanner: () -> Unit,
+    onConnectFtp: (String, Int, String, String) -> Unit,
+    onDisconnectFtp: () -> Unit,
+    onDownloadEntry: (FtpRemoteEntry) -> Unit,
+    onUploadSelected: () -> Unit,
+    onToggleFtpServer: () -> Unit,
+    onToggle8181Receiver: () -> Unit,
+    onSend8181: (String, Int) -> Unit
+) {
+    val settings = LocalGlassSettings.current
+    val accent = Color(0xFF34D399)
+    val textPrimary = Color(settings.preset.textPrimary)
+    val textSecondary = Color(settings.preset.textSecondary)
+
+    var subTab by remember { mutableIntStateOf(0) } // 0 = FTP Stable, 1 = Direct :8181 Experimental
+    var ftpHost by remember(telemetry.gatewayIp) {
+        mutableStateOf(telemetry.gatewayIp.ifBlank { "192.168.43.1" })
+    }
+    var ftpPort by remember { mutableStateOf("2121") }
+    var directIp by remember(telemetry.gatewayIp) {
+        mutableStateOf(telemetry.gatewayIp.ifBlank { "192.168.49.1" })
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            LiquidGlassButton(
+                text = if (isArabic) "ShareMe FTP (مستقر)" else "ShareMe FTP (Stable)",
+                isPrimary = subTab == 0,
+                accentColor = accent,
+                onClick = { subTab = 0 },
+                modifier = Modifier.weight(1f)
+            )
+            LiquidGlassButton(
+                text = if (isArabic) "مباشر :8181 (تجريبي)" else "Direct :8181 (Beta)",
+                isPrimary = subTab == 1,
+                accentColor = Color(0xFFFBBF24),
+                onClick = { subTab = 1 },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        if (subTab == 0) {
+            LiquidGlassCard(highlightAccent = accent) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(strings.shareMeFtpTitle, color = textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(strings.shareMeFtpDesc, color = textSecondary, fontSize = 12.sp)
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = ftpHost,
+                            onValueChange = { ftpHost = it },
+                            label = { Text("IP") },
+                            singleLine = true,
+                            modifier = Modifier.weight(2f)
+                        )
+                        OutlinedTextField(
+                            value = ftpPort,
+                            onValueChange = { ftpPort = it },
+                            label = { Text("Port") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LiquidGlassButton(
+                            text = if (ftpConnected) (if (isArabic) "قطع" else "Disconnect") else strings.connectToShareMeFtp,
+                            accentColor = accent,
+                            onClick = {
+                                if (ftpConnected) onDisconnectFtp()
+                                else onConnectFtp(ftpHost, ftpPort.toIntOrNull() ?: 2121, "anonymous", "")
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiquidGlassButton(
+                            text = strings.scanQrConnect,
+                            icon = Icons.Rounded.QrCodeScanner,
+                            isPrimary = false,
+                            onClick = onOpenQrScanner,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (ftpStatusText.isNotBlank()) {
+                        Text(ftpStatusText, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+
+                    if (ftpConnected) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Path: $ftpCurrentPath", color = textSecondary, fontSize = 11.sp)
+                            LiquidGlassButton(
+                                text = if (isArabic) "رفع المحدد لـ ShareMe" else "Upload Selected",
+                                icon = Icons.Rounded.Upload,
+                                isPrimary = false,
+                                accentColor = accent,
+                                onClick = onUploadSelected
+                            )
+                        }
+                        ftpEntries.forEach { entry ->
+                            LiquidGlassCard(
+                                cornerRadius = 14.dp,
+                                contentPadding = PaddingValues(10.dp),
+                                onClick = { onDownloadEntry(entry) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        if (entry.isDirectory) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
+                                        null,
+                                        tint = if (entry.isDirectory) Color(0xFFFBBF24) else accent
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(entry.name, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        if (!entry.isDirectory) {
+                                            Text(FileCatalogRepository.formatSize(entry.sizeBytes), color = textSecondary, fontSize = 11.sp)
+                                        }
+                                    }
+                                    if (!entry.isDirectory) {
+                                        Icon(Icons.Rounded.Download, null, tint = accent)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Host FTP Server for ShareMe / PC
+            LiquidGlassCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.hostFtpForShareMe, color = textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    if (ftpServerRunning && ftpServerUrl.isNotBlank()) {
+                        Text(ftpServerUrl, color = accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        QrBitmapImage(payload = ftpServerUrl, modifier = Modifier.size(160.dp))
+                    }
+                    LiquidGlassButton(
+                        text = if (ftpServerRunning) (if (isArabic) "إيقاف خادم FTP" else "Stop FTP Server") else strings.hostFtpForShareMe,
+                        isPrimary = !ftpServerRunning,
+                        accentColor = accent,
+                        onClick = onToggleFtpServer,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        } else {
+            LiquidGlassCard(highlightAccent = Color(0xFFFBBF24)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(strings.shareMeDirectTitle, color = textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        LiquidGlassBadge(text = "Experimental", color = Color(0xFFFBBF24))
+                    }
+                    Text(strings.shareMeDirectDesc, color = textSecondary, fontSize = 12.sp)
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = directIp,
+                            onValueChange = { directIp = it },
+                            label = { Text("ShareMe IP (:8181)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiquidGlassButton(
+                            text = strings.scanQrConnect,
+                            icon = Icons.Rounded.QrCodeScanner,
+                            isPrimary = false,
+                            onClick = onOpenQrScanner
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LiquidGlassButton(
+                            text = if (isArabic) "إرسال إلى ShareMe" else "Send to ShareMe",
+                            icon = Icons.AutoMirrored.Rounded.Send,
+                            accentColor = Color(0xFFFBBF24),
+                            onClick = { onSend8181(directIp, 8181) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiquidGlassButton(
+                            text = if (shareMeDirectReceiving) (if (isArabic) "إيقاف :8181" else "Stop :8181") else (if (isArabic) "استقبال :8181" else "Listen :8181"),
+                            isPrimary = false,
+                            accentColor = accent,
+                            onClick = onToggle8181Receiver,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (shareMeDirectLog.isNotEmpty()) {
+                        shareMeDirectLog.take(6).forEach { line ->
+                            Text("• $line", color = textSecondary, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareItBridgeSection(
+    strings: AppStrings,
+    isArabic: Boolean,
+    telemetry: NetworkTelemetry,
+    probe: ShareItProbeResult?,
+    statusText: String,
+    onOpenQrScanner: () -> Unit,
+    onProbe: (String?) -> Unit,
+    onDownloadLink: (String, String) -> Unit,
+    onOpenPortal: (String) -> Unit,
+    onBeamJaafardrop: () -> Unit
+) {
+    val settings = LocalGlassSettings.current
+    val rose = Color(0xFFFB7185)
+    val textPrimary = Color(settings.preset.textPrimary)
+    val textSecondary = Color(settings.preset.textSecondary)
+    var customIp by remember(telemetry.gatewayIp) {
+        mutableStateOf(telemetry.gatewayIp.ifBlank { "192.168.43.1" })
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LiquidGlassCard(highlightAccent = rose) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(strings.shareItWebTitle, color = textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(strings.shareItWebDesc, color = textSecondary, fontSize = 12.sp)
+
+                OutlinedTextField(
+                    value = customIp,
+                    onValueChange = { customIp = it },
+                    label = { Text("SHAREit Hotspot IP (:2999)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LiquidGlassButton(
+                        text = strings.probeShareItGateway,
+                        icon = Icons.Rounded.Http,
+                        accentColor = rose,
+                        onClick = { onProbe(customIp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    LiquidGlassButton(
+                        text = strings.scanQrConnect,
+                        icon = Icons.Rounded.QrCodeScanner,
+                        isPrimary = false,
+                        onClick = onOpenQrScanner,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                LiquidGlassButton(
+                    text = strings.openShareItPortal,
+                    icon = Icons.Rounded.Public,
+                    isPrimary = false,
+                    accentColor = rose,
+                    onClick = { onOpenPortal(probe?.baseUrl ?: "http://${customIp.ifBlank { "192.168.43.1" }}:2999") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (statusText.isNotBlank()) {
+                    Text(statusText, color = rose, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                if (probe != null && probe.detectedLinks.isNotEmpty()) {
+                    Text(
+                        text = if (isArabic) "ملفات متوفرة للتنزيل الفوري:" else "Available Files:",
+                        color = textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    probe.detectedLinks.forEach { (label, link) ->
+                        LiquidGlassCard(
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(10.dp),
+                            onClick = { onDownloadLink(link, label) }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(label, color = textPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                Icon(Icons.Rounded.Download, null, tint = rose)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Honest Transparency Card + 1-Tap Beam Jaafardrop APK
+        LiquidGlassCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = strings.shareItHonestNote,
+                    color = textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+                LiquidGlassButton(
+                    text = strings.shareAppViaWebQr,
+                    icon = Icons.Rounded.PhonelinkSetup,
+                    onClick = onBeamJaafardrop,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WebShareSection(
+    strings: AppStrings,
+    isArabic: Boolean,
+    status: WebShareStatus,
+    hotspot: HotspotSessionInfo,
+    selectedCount: Int,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onStartHotspot: () -> Unit
+) {
+    val settings = LocalGlassSettings.current
+    val gold = Color(0xFFFBBF24)
+    val textPrimary = Color(settings.preset.textPrimary)
+    val textSecondary = Color(settings.preset.textSecondary)
+
+    LiquidGlassCard(highlightAccent = gold) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(strings.webShareServerTitle, color = textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(strings.webShareServerDesc, color = textSecondary, fontSize = 12.sp)
+
+            if (status.running) {
+                LiquidGlassBadge(
+                    text = "${status.url} • $selectedCount file(s)",
+                    color = Color(0xFF34D399)
+                )
+                QrBitmapImage(payload = status.url, modifier = Modifier.size(200.dp))
+                if (hotspot.active) {
+                    Text(
+                        text = "Wi-Fi: ${hotspot.ssid}  |  Pass: ${hotspot.passphrase}",
+                        color = textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                if (status.uploadedFilesCount > 0) {
+                    Text(
+                        text = if (isArabic) "تم استلام ${status.uploadedFilesCount} ملف عبر الويب (${status.lastUploadName})"
+                        else "Received ${status.uploadedFilesCount} web upload(s) (${status.lastUploadName})",
+                        color = gold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LiquidGlassButton(
+                    text = if (status.running) strings.stopWebShare else strings.startWebShare,
+                    icon = if (status.running) Icons.Rounded.Stop else Icons.Rounded.QrCode2,
+                    accentColor = gold,
+                    onClick = if (status.running) onStop else onStart,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!hotspot.active) {
+                    LiquidGlassButton(
+                        text = strings.startLocalHotspot,
+                        icon = Icons.Rounded.WifiTethering,
+                        isPrimary = false,
+                        onClick = onStartHotspot,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun ShareItPortalDialog(
+    url: String,
+    isArabic: Boolean,
+    onDismiss: () -> Unit,
+    onDownloadTriggered: (String, String) -> Unit
+) {
+    val settings = LocalGlassSettings.current
+    val textPrimary = Color(settings.preset.textPrimary)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LiquidGlassCard(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            cornerRadius = 24.dp
+        ) {
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) "بوابة SHAREit WebShare ($url)" else "SHAREit WebShare ($url)",
+                        color = textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, null, tint = textPrimary)
+                    }
+                }
+                AndroidView(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(16.dp)),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            this.settings.javaScriptEnabled = true
+                            this.settings.domStorageEnabled = true
+                            webViewClient = WebViewClient()
+                            setDownloadListener(DownloadListener { dlUrl, _, contentDisposition, _, _ ->
+                                val name = contentDisposition
+                                    ?.substringAfter("filename=", "")
+                                    ?.trim('"')
+                                    ?.ifBlank { dlUrl.substringAfterLast('/').substringBefore('?') }
+                                    ?: "shareit_download"
+                                onDownloadTriggered(dlUrl, name)
+                            })
+                            loadUrl(url)
+                        }
+                    }
+                )
+            }
+        }
+    }
+}

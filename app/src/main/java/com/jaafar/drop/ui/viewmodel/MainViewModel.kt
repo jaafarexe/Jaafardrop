@@ -135,6 +135,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentTab = MutableStateFlow(0)
     val currentTab: StateFlow<Int> = _currentTab.asStateFlow()
 
+    private val _isConnectSheetOpen = MutableStateFlow(false)
+    val isConnectSheetOpen: StateFlow<Boolean> = _isConnectSheetOpen.asStateFlow()
+
     private val _activeTransferMode = MutableStateFlow(TransferMode.JAAFARDROP)
     val activeTransferMode: StateFlow<TransferMode> = _activeTransferMode.asStateFlow()
 
@@ -200,18 +203,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectTab(index: Int) {
+        _isConnectSheetOpen.value = false
         _currentTab.value = index
-        if (index == 2) {
-            telemetryMonitor.refreshNow()
-        }
+        telemetryMonitor.refreshNow()
     }
 
-    fun selectModeAndOpenConnect(mode: TransferMode) {
+    fun openConnectSheet(mode: TransferMode = _activeTransferMode.value) {
         _activeTransferMode.value = mode
-        _currentTab.value = 2
+        _isConnectSheetOpen.value = true
+        telemetryMonitor.refreshNow()
         if (mode == TransferMode.SHAREME) {
             shareMeBridge.startBleDiscovery()
         }
+    }
+
+    fun closeConnectSheet() {
+        _isConnectSheetOpen.value = false
+    }
+
+    fun selectModeAndOpenConnect(mode: TransferMode) {
+        openConnectSheet(mode)
     }
 
     fun setActiveMode(mode: TransferMode) {
@@ -496,7 +507,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         when (val parsed = QrPayloadCodec.parse(rawText)) {
             is ParsedQrPayload.JaafardropSession -> {
                 _activeTransferMode.value = TransferMode.JAAFARDROP
-                _currentTab.value = 2
+                _isConnectSheetOpen.value = true
                 val actionAfterJoin = {
                     val peer = PeerDevice(
                         id = "qr_${parsed.hostIp}",
@@ -525,13 +536,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             is ParsedQrPayload.FtpEndpoint -> {
                 _activeTransferMode.value = TransferMode.SHAREME
-                _currentTab.value = 2
+                _isConnectSheetOpen.value = true
                 connectShareMeFtp(parsed.host, parsed.port, parsed.username, parsed.password)
             }
 
             is ParsedQrPayload.ShareMeDirect -> {
                 _activeTransferMode.value = TransferMode.SHAREME
-                _currentTab.value = 2
+                _isConnectSheetOpen.value = true
                 val connectDirect = {
                     val peer = PeerDevice(
                         id = "shareme_${parsed.hostIp}",
@@ -560,7 +571,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             is ParsedQrPayload.ShareItWebShare -> {
                 _activeTransferMode.value = TransferMode.SHAREIT
-                _currentTab.value = 2
+                _isConnectSheetOpen.value = true
                 if (!parsed.ssid.isNullOrBlank()) {
                     wifiManager.connectToWifiWithSpecifier(parsed.ssid, parsed.passphrase.orEmpty()) { ok, msg ->
                         showMessage(msg)

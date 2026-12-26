@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,13 +24,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -54,6 +56,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jaafar.drop.data.StringsProvider
 import com.jaafar.drop.model.AppLanguage
+import com.jaafar.drop.model.FileCategory
 import com.jaafar.drop.model.TransferMode
 import com.jaafar.drop.ui.components.QrBitmapImage
 import com.jaafar.drop.ui.components.QrScannerDialog
@@ -84,10 +87,28 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val vm: MainViewModel = viewModel()
+            val glassSettings by vm.glassSettings.collectAsState()
+            val isDark = glassSettings.preset.isDark
+
+            LaunchedEffect(isDark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDark) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isDark) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    }
+                )
+            }
+
             LaunchedEffect(pendingIncomingUris) {
                 if (pendingIncomingUris.isNotEmpty()) {
                     vm.addSystemPickedUris(pendingIncomingUris)
-                    vm.selectTab(2)
+                    vm.openConnectSheet(TransferMode.JAAFARDROP)
                     pendingIncomingUris = emptyList()
                 }
             }
@@ -133,6 +154,7 @@ private fun JaafardropRoot(vm: MainViewModel) {
     val deviceName by vm.deviceName.collectAsState()
     val glassSettings by vm.glassSettings.collectAsState()
     val currentTab by vm.currentTab.collectAsState()
+    val isConnectSheetOpen by vm.isConnectSheetOpen.collectAsState()
     val activeMode by vm.activeTransferMode.collectAsState()
     val telemetry by vm.telemetry.collectAsState()
     val hotspot by vm.hotspotState.collectAsState()
@@ -208,6 +230,10 @@ private fun JaafardropRoot(vm: MainViewModel) {
         }
     }
 
+    BackHandler(enabled = isConnectSheetOpen) {
+        vm.closeConnectSheet()
+    }
+
     val strings = StringsProvider.get(language)
     val layoutDir = if (language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     val isArabic = language == AppLanguage.AR
@@ -222,47 +248,8 @@ private fun JaafardropRoot(vm: MainViewModel) {
                         .fillMaxSize()
                         .safeDrawingPadding()
                 ) {
-                    when (currentTab) {
-                        0 -> HomeHubScreen(
-                            strings = strings,
-                            language = language,
-                            deviceName = deviceName,
-                            telemetry = telemetry,
-                            hotspot = hotspot,
-                            selectedCount = selectedFiles.size,
-                            hasMissingPermissions = hasMissingPerms,
-                            onRequestPermissions = { permLauncher.launch(requiredPermissions.toTypedArray()) },
-                            onToggleLanguage = { vm.toggleLanguage() },
-                            onOpenSendFiles = { vm.selectTab(1) },
-                            onStartReceive5Ghz = {
-                                vm.setActiveMode(TransferMode.JAAFARDROP)
-                                vm.startUltraFastReceiveMode()
-                                vm.selectTab(2)
-                            },
-                            onSelectMode = { mode -> vm.selectModeAndOpenConnect(mode) },
-                            onShareAppSystem = { vm.shareOwnApkViaSystem() },
-                            onShareAppWebQr = { vm.startApkWebShareBeam() }
-                        )
-
-                        1 -> FilesBrowserScreen(
-                            strings = strings,
-                            fileRepo = vm.fileRepo,
-                            activeCategory = activeFileCategory,
-                            categoryFiles = categoryFiles,
-                            selectedFiles = selectedFiles,
-                            loading = filesLoading,
-                            currentStorageDir = currentStorageDir,
-                            storageEntries = storageEntries,
-                            onSelectCategory = { vm.loadCategory(it) },
-                            onToggleFile = { vm.toggleFileSelection(it) },
-                            onBrowseDir = { vm.browseDirectory(it) },
-                            onNavigateUpDir = { vm.navigateUpDirectory() },
-                            onSystemPickedUris = { vm.addSystemPickedUris(it) },
-                            onClearSelection = { vm.clearSelectedFiles() },
-                            onSendNow = { vm.selectTab(2) }
-                        )
-
-                        2 -> TransferSessionScreen(
+                    if (isConnectSheetOpen) {
+                        TransferSessionScreen(
                             strings = strings,
                             language = language,
                             activeMode = activeMode,
@@ -285,6 +272,7 @@ private fun JaafardropRoot(vm: MainViewModel) {
                             shareItProbe = shareItProbe,
                             shareItStatus = shareItStatus,
                             shareItPortalUrl = shareItPortalUrl,
+                            onBack = { vm.closeConnectSheet() },
                             onSelectMode = { vm.setActiveMode(it) },
                             onOpenQrScanner = { vm.setShowQrScanner(true) },
                             onStart5GhzGroup = { vm.startUltraFastReceiveMode() },
@@ -309,55 +297,111 @@ private fun JaafardropRoot(vm: MainViewModel) {
                             onStopWebShare = { vm.webShareServer.stop() },
                             onBeamAppQr = { vm.startApkWebShareBeam() }
                         )
+                    } else {
+                        when (currentTab) {
+                            0 -> HomeHubScreen(
+                                strings = strings,
+                                language = language,
+                                deviceName = deviceName,
+                                telemetry = telemetry,
+                                hotspot = hotspot,
+                                selectedCount = selectedFiles.size,
+                                hasMissingPermissions = hasMissingPerms,
+                                onRequestPermissions = { permLauncher.launch(requiredPermissions.toTypedArray()) },
+                                onToggleLanguage = { vm.toggleLanguage() },
+                                onOpenThemes = { vm.selectTab(3) },
+                                onOpenSendFiles = { vm.selectTab(1) },
+                                onOpenAppsExtractor = {
+                                    vm.loadCategory(FileCategory.APPS)
+                                    vm.selectTab(1)
+                                },
+                                onStartReceive5Ghz = {
+                                    vm.startUltraFastReceiveMode()
+                                    vm.openConnectSheet(TransferMode.JAAFARDROP)
+                                },
+                                onSelectMode = { mode ->
+                                    if (mode == TransferMode.WEBSHARE) {
+                                        vm.startWebShareWithHotspotIfNeeded()
+                                    }
+                                    vm.openConnectSheet(mode)
+                                },
+                                onOpenQrScanner = { vm.setShowQrScanner(true) },
+                                onShareAppWebQr = { vm.startApkWebShareBeam() },
+                                onShareAppSystem = { vm.shareOwnApkViaSystem() }
+                            )
 
-                        3 -> ThemeStudioScreen(
-                            strings = strings,
-                            language = language,
-                            deviceName = deviceName,
-                            glassSettings = glassSettings,
-                            onSelectPreset = { vm.applyThemePreset(it) },
-                            onUpdateSettings = { vm.updateGlassSettings(it) },
-                            onToggleLanguage = { vm.toggleLanguage() },
-                            onSaveDeviceName = { vm.updateDeviceName(it) }
-                        )
+                            1 -> FilesBrowserScreen(
+                                strings = strings,
+                                fileRepo = vm.fileRepo,
+                                activeCategory = activeFileCategory,
+                                categoryFiles = categoryFiles,
+                                selectedFiles = selectedFiles,
+                                loading = filesLoading,
+                                currentStorageDir = currentStorageDir,
+                                storageEntries = storageEntries,
+                                onSelectCategory = { vm.loadCategory(it) },
+                                onToggleFile = { vm.toggleFileSelection(it) },
+                                onBrowseDir = { vm.browseDirectory(it) },
+                                onNavigateUpDir = { vm.navigateUpDirectory() },
+                                onSystemPickedUris = { vm.addSystemPickedUris(it) },
+                                onClearSelection = { vm.clearSelectedFiles() },
+                                onSendNow = { vm.openConnectSheet(activeMode) }
+                            )
 
-                        4 -> HistoryScreen(
-                            strings = strings,
-                            language = language,
-                            history = history,
-                            onClearHistory = { vm.clearHistory() }
-                        )
+                            2 -> HistoryScreen(
+                                strings = strings,
+                                language = language,
+                                history = history,
+                                onClearHistory = { vm.clearHistory() }
+                            )
+
+                            3 -> ThemeStudioScreen(
+                                strings = strings,
+                                language = language,
+                                deviceName = deviceName,
+                                glassSettings = glassSettings,
+                                onSelectPreset = { vm.applyThemePreset(it) },
+                                onUpdateSettings = { vm.updateGlassSettings(it) },
+                                onToggleLanguage = { vm.toggleLanguage() },
+                                onSaveDeviceName = { vm.updateDeviceName(it) }
+                            )
+                        }
                     }
 
+                    // Transient Glass Toast Banner
                     bannerMessage?.let { msg ->
                         LiquidGlassCard(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
-                            cornerRadius = 18.dp,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            cornerRadius = 999.dp,
+                            isFloatingGlass = true,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                             onClick = { vm.dismissBanner() }
                         ) {
                             Text(
                                 text = msg,
                                 color = Color(glassSettings.preset.textPrimary),
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
 
+                    // Apple 4-Tab Floating Liquid Glass Capsule + Detached Companion QR Button
                     LiquidGlassBottomBar(
                         items = listOf(
                             NavTabItem("home", strings.navHome, Icons.Rounded.Home),
                             NavTabItem("files", strings.navFiles, Icons.Rounded.Folder),
-                            NavTabItem("connect", strings.navConnect, Icons.Rounded.WifiTethering),
-                            NavTabItem("themes", strings.navThemes, Icons.Rounded.AutoAwesome),
-                            NavTabItem("history", strings.navHistory, Icons.Rounded.History)
+                            NavTabItem("history", strings.navHistory, Icons.Rounded.History),
+                            NavTabItem("me", strings.navThemes, Icons.Rounded.Person)
                         ),
-                        selectedIndex = currentTab,
+                        selectedIndex = if (isConnectSheetOpen) 0 else currentTab,
                         onSelect = { vm.selectTab(it) },
+                        companionIcon = Icons.Rounded.QrCodeScanner,
+                        companionContentDescription = strings.scanQrConnect,
+                        onCompanionClick = { vm.setShowQrScanner(true) },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -400,7 +444,7 @@ private fun ApkBeamDialog(
     val apkUrl = "${webUrl.trimEnd('/')}/download-app"
 
     Dialog(onDismissRequest = onDismiss) {
-        LiquidGlassCard(cornerRadius = 28.dp) {
+        LiquidGlassCard(cornerRadius = 28.dp, isFloatingGlass = true) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -414,7 +458,7 @@ private fun ApkBeamDialog(
                     Text(
                         text = if (isArabic) "إرسال Jaafardrop لصديقك" else "Beam Jaafardrop App",
                         color = textPrimary,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
                     IconButton(onClick = onDismiss) {
@@ -433,11 +477,11 @@ private fun ApkBeamDialog(
                 if (hotspotSsid.isNotBlank()) {
                     LiquidGlassBadge(
                         text = "Wi-Fi: $hotspotSsid  |  Pass: $hotspotPass",
-                        color = Color(0xFF34D399)
+                        color = Color(0xFF34C759)
                     )
                 }
                 QrBitmapImage(payload = apkUrl, modifier = Modifier.size(200.dp))
-                Text(apkUrl, color = Color(settings.activeAccent), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(apkUrl, color = Color(settings.activeAccent), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 LiquidGlassButton(
                     text = if (isArabic) "أو أرسل ملف APK بالمشاركة السريعة" else "Or Share APK via System",
                     icon = Icons.Rounded.Share,

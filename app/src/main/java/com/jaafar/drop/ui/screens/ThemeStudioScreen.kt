@@ -79,17 +79,37 @@ fun ThemeStudioScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Rounded.AutoAwesome, null, tint = accent)
-                Text(
-                    text = strings.themeStudioTitle,
-                    color = textPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+            LiquidGlassCard(cornerRadius = 24.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.16f))
+                            .border(1.dp, accent.copy(alpha = 0.4f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, null, tint = accent, modifier = Modifier.size(24.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = deviceName,
+                            color = textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = strings.themeStudioTitle,
+                            color = textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    LiquidGlassBadge(text = "5GHz", color = accent)
+                }
             }
         }
 
@@ -158,7 +178,7 @@ fun ThemeStudioScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (selected) {
-                                    Icon(Icons.Rounded.Check, null, tint = Color(0xFF070B14), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -177,7 +197,7 @@ fun ThemeStudioScreen(
                     ) {
                         Icon(Icons.Rounded.Tune, null, tint = accent, modifier = Modifier.size(18.dp))
                         Text(
-                            text = if (isArabic) "تخصيص خصائص الزجاج السائل" else "Liquid Glass Physics",
+                            text = if (isArabic) "خصائص الزجاج السائل (Liquid Glass)" else "Liquid Glass Physics",
                             color = textPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
@@ -188,7 +208,7 @@ fun ThemeStudioScreen(
                         label = strings.glassOpacity,
                         valueText = "${(glassSettings.glassOpacity * 100).roundToInt()}%",
                         value = glassSettings.glassOpacity,
-                        range = 0.06f..0.34f,
+                        range = 0.40f..0.95f,
                         accent = accent,
                         textPrimary = textPrimary,
                         textSecondary = textSecondary,

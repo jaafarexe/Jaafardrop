@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Bolt
@@ -106,6 +107,7 @@ fun TransferSessionScreen(
     shareItProbe: ShareItProbeResult?,
     shareItStatus: String,
     shareItPortalUrl: String?,
+    onBack: () -> Unit,
     onSelectMode: (TransferMode) -> Unit,
     onOpenQrScanner: () -> Unit,
     onStart5GhzGroup: () -> Unit,
@@ -146,9 +148,52 @@ fun TransferSessionScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 115.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 115.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Minimalist Apple Back Header
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LiquidGlassCard(
+                        modifier = Modifier.size(40.dp),
+                        cornerRadius = 999.dp,
+                        isFloatingGlass = true,
+                        contentPadding = PaddingValues(0.dp),
+                        onClick = onBack
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = accent, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Text(
+                        text = when (activeMode) {
+                            TransferMode.JAAFARDROP -> "Jaafardrop 5GHz"
+                            TransferMode.SHAREME -> "ShareMe Bridge"
+                            TransferMode.SHAREIT -> "SHAREit WebShare"
+                            TransferMode.WEBSHARE -> "PC & iPhone Web"
+                        },
+                        color = textPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (selectedFiles.isNotEmpty()) {
+                    LiquidGlassBadge(
+                        text = strings.selectedFilesCount(selectedFiles.size),
+                        color = accent
+                    )
+                }
+            }
+        }
+
         // Mode Switcher Bar
         item {
             Row(
@@ -160,17 +205,19 @@ fun TransferSessionScreen(
                 modeItems.forEach { (mode, title) ->
                     val active = mode == activeMode
                     val shape = RoundedCornerShape(999.dp)
+                    val unselectedBg = if (preset.isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.75f)
+                    val unselectedBorder = if (preset.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
                     Box(
                         modifier = Modifier
                             .clip(shape)
-                            .background(if (active) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f))
-                            .border(1.dp, if (active) accent else Color.White.copy(alpha = 0.16f), shape)
+                            .background(if (active) accent.copy(alpha = 0.18f) else unselectedBg)
+                            .border(1.dp, if (active) accent else unselectedBorder, shape)
                             .clickable { onSelectMode(mode) }
                             .padding(horizontal = 14.dp, vertical = 9.dp)
                     ) {
                         Text(
                             text = title,
-                            color = if (active) textPrimary else textSecondary,
+                            color = if (active) accent else textSecondary,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             fontSize = 12.sp
                         )

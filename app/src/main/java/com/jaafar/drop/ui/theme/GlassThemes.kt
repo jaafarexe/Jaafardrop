@@ -12,14 +12,14 @@ import com.jaafar.drop.model.GlassSettings
 val LocalGlassSettings = staticCompositionLocalOf { GlassSettings() }
 
 val AccentSwatches: List<Long> = listOf(
-    0xFF38BDF8, // Sky Cyan
-    0xFFA855F7, // Electric Violet
-    0xFF34D399, // Neon Emerald
-    0xFFFB7185, // Rose Coral
-    0xFFFBBF24, // Solar Amber
-    0xFF60A5FA, // Glacier Blue
-    0xFFE879F9, // Aurora Magenta
-    0xFFF4F4F5  // Platinum
+    0xFF007AFF, // Apple System Blue
+    0xFF5E5CE6, // Apple Indigo
+    0xFF34C759, // Apple Emerald
+    0xFF0D9488, // Deep Teal
+    0xFFAF52DE, // Apple Purple
+    0xFFFF375F, // Apple Rose
+    0xFFFF9F0A, // Apple Amber
+    0xFF38BDF8  // Sky Cyan
 )
 
 @Composable
@@ -40,7 +40,7 @@ fun JaafardropTheme(
             secondary = secondary,
             background = bg,
             surface = Color(preset.bgMid),
-            onPrimary = Color(0xFF06101B),
+            onPrimary = Color.White,
             onBackground = textPrimary,
             onSurface = textPrimary,
             onSurfaceVariant = textSecondary

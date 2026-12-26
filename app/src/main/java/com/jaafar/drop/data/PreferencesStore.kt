@@ -52,11 +52,11 @@ class PreferencesStore(private val context: Context) {
     val glassSettingsFlow: Flow<GlassSettings> = context.dataStore.data.map { prefs ->
         val customAccent = prefs[Keys.CUSTOM_ACCENT]?.takeIf { it != 0L }
         GlassSettings(
-            preset = GlassThemePreset.fromId(prefs[Keys.THEME_PRESET] ?: GlassThemePreset.OBSIDIAN_TITANIUM.id),
-            glassOpacity = prefs[Keys.GLASS_OPACITY] ?: 0.14f,
-            blurIntensity = prefs[Keys.BLUR_INTENSITY] ?: 24f,
-            specularStrength = prefs[Keys.SPECULAR_STRENGTH] ?: 0.55f,
-            cornerRadiusDp = prefs[Keys.CORNER_RADIUS] ?: 26f,
+            preset = GlassThemePreset.fromId(prefs[Keys.THEME_PRESET] ?: GlassThemePreset.APPLE_FROST_LIGHT.id),
+            glassOpacity = prefs[Keys.GLASS_OPACITY] ?: 0.78f,
+            blurIntensity = prefs[Keys.BLUR_INTENSITY] ?: 26f,
+            specularStrength = prefs[Keys.SPECULAR_STRENGTH] ?: 0.65f,
+            cornerRadiusDp = prefs[Keys.CORNER_RADIUS] ?: 24f,
             customAccentArgb = customAccent,
             animateBackdrop = prefs[Keys.ANIMATE_BACKDROP] ?: true,
             parallelStreams = (prefs[Keys.PARALLEL_STREAMS] ?: 4).coerceIn(1, 8),

@@ -169,24 +169,27 @@ fun FilesBrowserScreen(
                 categories.forEach { (cat, label) ->
                     val active = cat == activeCategory
                     val chipShape = RoundedCornerShape(999.dp)
+                    val chipBg = when {
+                        active -> accent.copy(alpha = 0.16f)
+                        preset.isDark -> Color.White.copy(alpha = 0.08f)
+                        else -> Color.White.copy(alpha = 0.78f)
+                    }
+                    val chipBorder = when {
+                        active -> accent
+                        preset.isDark -> Color.White.copy(alpha = 0.16f)
+                        else -> Color.Black.copy(alpha = 0.08f)
+                    }
                     Box(
                         modifier = Modifier
                             .clip(chipShape)
-                            .background(
-                                if (active) accent.copy(alpha = 0.28f)
-                                else Color.White.copy(alpha = 0.08f)
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (active) accent else Color.White.copy(alpha = 0.16f),
-                                shape = chipShape
-                            )
+                            .background(chipBg)
+                            .border(width = 1.dp, color = chipBorder, shape = chipShape)
                             .clickable { onSelectCategory(cat) }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = label,
-                            color = if (active) textPrimary else textSecondary,
+                            color = if (active) accent else textSecondary,
                             fontSize = 12.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                         )

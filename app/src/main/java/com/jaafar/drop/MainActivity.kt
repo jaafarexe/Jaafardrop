@@ -184,6 +184,9 @@ private fun JaafardropRoot(vm: MainViewModel) {
     val shareItProbe by vm.shareItProbe.collectAsState()
     val shareItStatus by vm.shareItStatus.collectAsState()
     val shareItPortalUrl by vm.shareItPortalUrl.collectAsState()
+    val discoveredBridgeHosts by vm.discoveredBridgeHosts.collectAsState()
+    val scanningBridges by vm.scanningBridges.collectAsState()
+    val bridgePrefillHost by vm.bridgePrefillHost.collectAsState()
 
     val showQrScanner by vm.showQrScanner.collectAsState()
     val showWebShareDialog by vm.showWebSharePortalDialog.collectAsState()
@@ -272,6 +275,10 @@ private fun JaafardropRoot(vm: MainViewModel) {
                             shareItProbe = shareItProbe,
                             shareItStatus = shareItStatus,
                             shareItPortalUrl = shareItPortalUrl,
+                            discoveredBridgeHosts = discoveredBridgeHosts,
+                            scanningBridges = scanningBridges,
+                            bridgePrefillHost = bridgePrefillHost,
+                            shareMeQrPayloadProvider = { pass -> vm.currentShareMeQrPayload(pass) },
                             onBack = { vm.closeConnectSheet() },
                             onSelectMode = { vm.setActiveMode(it) },
                             onOpenQrScanner = { vm.setShowQrScanner(true) },
@@ -285,10 +292,13 @@ private fun JaafardropRoot(vm: MainViewModel) {
                             onConnectFtp = { h, p, u, pw -> vm.connectShareMeFtp(h, p, u, pw) },
                             onDisconnectFtp = { vm.disconnectShareMeFtp() },
                             onDownloadFtpEntry = { vm.downloadShareMeFtpEntry(it) },
+                            onNavigateUpFtp = { vm.navigateUpShareMeFtp() },
                             onUploadSelectedFtp = { vm.uploadSelectedToShareMeFtp() },
                             onToggleFtpServer = { vm.toggleShareMeFtpServer() },
                             onToggleShareMe8181Receiver = { vm.toggleShareMeDirect8181Receiver() },
                             onSendShareMe8181 = { ip, port -> vm.sendSelectedViaShareMeDirect(ip, port) },
+                            onScanBridges = { ports -> vm.scanLanForBridges(ports) },
+                            onBindWifiForBridge = { en -> vm.bindWifiForBridge(en) },
                             onProbeShareIt = { vm.probeShareIt(it) },
                             onDownloadShareItUrl = { u, name -> vm.downloadShareItLink(u, name) },
                             onOpenShareItPortal = { vm.openShareItPortal(it) },
@@ -410,7 +420,7 @@ private fun JaafardropRoot(vm: MainViewModel) {
                     QrScannerDialog(
                         isArabic = isArabic,
                         onDismiss = { vm.setShowQrScanner(false) },
-                        onQrScanned = { raw -> vm.handleScannedQr(raw) }
+                        onQrScanned = { raw -> vm.handleScannedQrSmart(raw) }
                     )
                 }
 

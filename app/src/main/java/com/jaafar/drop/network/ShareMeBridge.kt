@@ -48,7 +48,7 @@ object ShareMeProtocolCodec {
     private const val XMLNS = "http://www.xiaomi.com/midrop"
 
     fun buildSendPkMessage(deviceName: String, versionCode: Int = 34608): String {
-        val param = URLEncoder.encode("""{"pk":"jaafardrop"}""", "UTF-8")
+        val param = URLEncoder.encode("""{"pk":"jaafardrop"}""", "UTF-8").replace("+", "%20")
         return JSONObject().put(
             "iq",
             JSONObject().apply {
@@ -106,7 +106,7 @@ object ShareMeProtocolCodec {
             )
         }
         val paramJson = JSONObject().put("list", arr).toString()
-        val encodedParam = URLEncoder.encode(paramJson, "UTF-8")
+        val encodedParam = URLEncoder.encode(paramJson, "UTF-8").replace("+", "%20")
         return JSONObject().put(
             "iq",
             JSONObject().apply {
@@ -175,6 +175,17 @@ object FtpListParser {
         return ip to port
     }
 
+    fun parseEpsvResponse(line: String): Int? {
+        val start = line.indexOf('(')
+        val end = line.indexOf(')', start + 1)
+        if (start < 0 || end < 0) return null
+        val inner = line.substring(start + 1, end).trim()
+        if (inner.length < 4) return null
+        val delim = inner.first()
+        val parts = inner.split(delim).filter { it.isNotBlank() }
+        return parts.lastOrNull()?.toIntOrNull()?.takeIf { it in 1..65535 }
+    }
+
     fun parseListLine(line: String, parentPath: String): FtpRemoteEntry? {
         val trimmed = line.trim()
         if (trimmed.isEmpty() || trimmed.startsWith("total ")) return null
@@ -241,7 +252,9 @@ class FtpBridgeClient(
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             disconnect()
-            val sock = socketConnector(host, port)
+            val sock = socketConnector(host, port).apply {
+                soTimeout = 10_000
+            }
             controlSocket = sock
             currentHost = host
             reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
@@ -260,32 +273,53 @@ class FtpBridgeClient(
                 throw IllegalStateException("USER failed: $userResp")
             }
 
-            sendCmd("OPTS UTF8 ON")
-            readResponse()
-            sendCmd("TYPE I")
-            readResponse()
-            sendCmd("PWD")
-            val pwdResp = readResponse()
-            val pwd = pwdResp.substringAfter("\"", "/").substringBefore("\"").ifBlank { "/" }
+            runCatching {
+                sendCmd("OPTS UTF8 ON")
+                readResponse()
+            }
+            runCatching {
+                sendCmd("TYPE I")
+                readResponse()
+            }
+            val pwd = runCatching {
+                sendCmd("PWD")
+                val pwdResp = readResponse()
+                if (pwdResp.contains("\"")) pwdResp.substringAfter("\"").substringBefore("\"") else "/"
+            }.getOrDefault("/").ifBlank { "/" }
             pwd
         }
     }
 
     suspend fun listDirectory(path: String): Result<List<FtpRemoteEntry>> = withContext(Dispatchers.IO) {
         runCatching {
-            sendCmd("CWD $path")
-            val cwdResp = readResponse()
-            if (!cwdResp.startsWith("2")) throw IllegalStateException("CWD failed: $cwdResp")
+            if (path.isNotBlank() && path != ".") {
+                sendCmd("CWD $path")
+                val cwdResp = readResponse()
+                if (!cwdResp.startsWith("2") && path != "/") {
+                    throw IllegalStateException("CWD failed: $cwdResp")
+                }
+            }
 
             val dataSocket = openPassiveSocket()
             sendCmd("LIST")
-            val listResp = readResponse()
+            var listResp = readResponse()
             if (!listResp.startsWith("1")) {
-                dataSocket.close()
-                throw IllegalStateException("LIST failed: $listResp")
+                runCatching { dataSocket.close() }
+                // Fallback to NLST for minimal FTP servers
+                val nlstSock = openPassiveSocket()
+                sendCmd("NLST")
+                listResp = readResponse()
+                if (!listResp.startsWith("1")) {
+                    runCatching { nlstSock.close() }
+                    throw IllegalStateException("LIST/NLST failed: $listResp")
+                }
+                val nlstLines = nlstSock.getInputStream().bufferedReader(Charsets.UTF_8).readLines()
+                runCatching { nlstSock.close() }
+                readResponse()
+                return@runCatching nlstLines.mapNotNull { FtpListParser.parseListLine(it, path) }
             }
             val lines = dataSocket.getInputStream().bufferedReader(Charsets.UTF_8).readLines()
-            dataSocket.close()
+            runCatching { dataSocket.close() }
             readResponse() // 226 Transfer complete
             lines.mapNotNull { FtpListParser.parseListLine(it, path) }
         }
@@ -302,7 +336,8 @@ class FtpBridgeClient(
             sendCmd("RETR $remotePath")
             val resp = readResponse()
             if (!resp.startsWith("1")) {
-                dataSocket.close()
+                runCatching { dataSocket.close() }
+                localFile.delete()
                 throw IllegalStateException("RETR failed: $resp")
             }
             val startMs = System.currentTimeMillis()
@@ -320,7 +355,7 @@ class FtpBridgeClient(
                     }
                 }
             }
-            dataSocket.close()
+            runCatching { dataSocket.close() }
             readResponse()
             localFile
         }
@@ -336,7 +371,7 @@ class FtpBridgeClient(
             sendCmd("STOR $remoteFileName")
             val resp = readResponse()
             if (!resp.startsWith("1")) {
-                dataSocket.close()
+                runCatching { dataSocket.close() }
                 throw IllegalStateException("STOR failed: $resp")
             }
             val startMs = System.currentTimeMillis()
@@ -355,7 +390,7 @@ class FtpBridgeClient(
                     out.flush()
                 }
             }
-            dataSocket.close()
+            runCatching { dataSocket.close() }
             readResponse()
             Unit
         }
@@ -364,10 +399,28 @@ class FtpBridgeClient(
     private fun openPassiveSocket(): Socket {
         sendCmd("PASV")
         val pasv = readResponse()
-        val parsed = FtpListParser.parsePasvResponse(pasv)
-            ?: throw IllegalStateException("PASV parse error: $pasv")
-        val hostToUse = if (parsed.first == "0.0.0.0" || parsed.first.startsWith("127.")) currentHost else parsed.first
-        return socketConnector(hostToUse, parsed.second)
+        if (pasv.startsWith("2")) {
+            val parsed = FtpListParser.parsePasvResponse(pasv)
+            if (parsed != null) {
+                val hostToUse = if (parsed.first == "0.0.0.0" || parsed.first.startsWith("127.")) currentHost else parsed.first
+                return try {
+                    socketConnector(hostToUse, parsed.second).apply { soTimeout = 15_000 }
+                } catch (e: Exception) {
+                    if (hostToUse != currentHost) {
+                        socketConnector(currentHost, parsed.second).apply { soTimeout = 15_000 }
+                    } else {
+                        throw e
+                    }
+                }
+            }
+        }
+
+        // EPSV fallback (RFC 2428)
+        sendCmd("EPSV")
+        val epsv = readResponse()
+        val epsvPort = FtpListParser.parseEpsvResponse(epsv)
+            ?: throw IllegalStateException("PASV/EPSV failed: $pasv / $epsv")
+        return socketConnector(currentHost, epsvPort).apply { soTimeout = 15_000 }
     }
 
     private fun sendCmd(cmd: String) {
@@ -810,18 +863,23 @@ class ShareMeBridge(
                 .build()
             val settings = ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setLegacy(false)
                 .build()
             val cb = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
                     val devName = result.device?.name ?: result.scanRecord?.deviceName ?: "ShareMe Device"
                     val mac = result.device?.address ?: return
+                    val serviceAscii = result.scanRecord?.serviceData?.values
+                        ?.mapNotNull { runCatching { String(it, Charsets.UTF_8) }.getOrNull() }
+                        ?.firstOrNull { it.contains("AndroidShare_") }
+                    val hintText = serviceAscii ?: "افتح ShareMe ← استلام وامسح رمز QR"
                     val peer = PeerDevice(
                         id = "ble_shareme_$mac",
                         name = devName,
                         model = "ShareMe BLE (${result.rssi} dBm)",
                         source = TransferMode.SHAREME,
                         bandLabel = "ShareMe BLE",
-                        extraHint = "Scan QR in ShareMe to connect"
+                        extraHint = hintText
                     )
                     _blePeers.value = (_blePeers.value.filterNot { it.id == peer.id } + peer)
                 }

@@ -463,19 +463,129 @@ class WifiDirect5GhzManager(
         _boundNetworkStatus.value = null
     }
 
+    @Suppress("DEPRECATION")
+    fun bindProcessToWifiNetwork(enable: Boolean): Boolean {
+        if (!enable) {
+            runCatching { connectivityManager.bindProcessToNetwork(boundNetwork) }
+            return false
+        }
+        val net = resolveWifiNetworkForHost(null)
+        if (net != null) {
+            val ok = runCatching { connectivityManager.bindProcessToNetwork(net) }.getOrDefault(false)
+            return ok
+        }
+        return false
+    }
+
+    fun isWifiTransportAvailable(): Boolean = resolveWifiNetworkForHost(null) != null
+
+    @Suppress("DEPRECATION")
+    fun resolveWifiNetworkForHost(targetHost: String? = null): Network? {
+        val currentBound = boundNetwork
+        if (currentBound != null) {
+            val caps = runCatching { connectivityManager.getNetworkCapabilities(currentBound) }.getOrNull()
+            if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                return currentBound
+            }
+        }
+        val allNets = runCatching { connectivityManager.allNetworks }.getOrNull().orEmpty()
+        val wifiNets = allNets.filter { net ->
+            runCatching {
+                connectivityManager.getNetworkCapabilities(net)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            }.getOrDefault(false)
+        }
+        if (wifiNets.isEmpty()) return null
+
+        val targetPrefix = targetHost
+            ?.takeIf { it.count { ch -> ch == '.' } == 3 }
+            ?.substringBeforeLast('.')
+
+        if (!targetPrefix.isNullOrBlank()) {
+            val subnetMatch = wifiNets.firstOrNull { net ->
+                val lp = runCatching { connectivityManager.getLinkProperties(net) }.getOrNull() ?: return@firstOrNull false
+                val addrMatch = lp.linkAddresses.any { la ->
+                    (la.address as? java.net.Inet4Address)?.hostAddress?.startsWith("$targetPrefix.") == true
+                }
+                val gwMatch = lp.routes.any { route ->
+                    (route.gateway as? java.net.Inet4Address)?.hostAddress?.startsWith("$targetPrefix.") == true
+                }
+                addrMatch || gwMatch
+            }
+            if (subnetMatch != null) return subnetMatch
+
+            // If target matches a local Wi-Fi Direct P2P / SoftAP interface (e.g. p2p-wlan0 192.168.49.x),
+            // do not force home wlan0 STA network.
+            if (hasDirectInterfaceForPrefix(targetPrefix)) {
+                return null
+            }
+        }
+
+        // Prefer unvalidated/offline Wi-Fi hotspot first when cellular is internet default, then active/any Wi-Fi
+        val unvalidatedWifi = wifiNets.firstOrNull { net ->
+            val caps = runCatching { connectivityManager.getNetworkCapabilities(net) }.getOrNull()
+            caps != null && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+        return unvalidatedWifi ?: wifiNets.firstOrNull()
+    }
+
+    private fun hasDirectInterfaceForPrefix(prefix: String): Boolean {
+        return runCatching {
+            val ifaces = java.net.NetworkInterface.getNetworkInterfaces().toList()
+            ifaces.any { intf ->
+                if (!intf.isUp || intf.isLoopback) return@any false
+                val name = intf.name.lowercase()
+                val isDirect = name.contains("p2p") || name.contains("swlan") || name.contains("ap")
+                isDirect && intf.inetAddresses.toList().any { addr ->
+                    addr is java.net.Inet4Address && (addr.hostAddress ?: "").startsWith("$prefix.")
+                }
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun isLoopbackHost(host: String): Boolean {
+        val h = host.trim().lowercase()
+        return h == "localhost" || h == "::1" || h.startsWith("127.")
+    }
+
     fun createSocketConnectedTo(host: String, port: Int, timeoutMs: Int = 8000): Socket {
-        val net = boundNetwork
-        val socket = net?.socketFactory?.createSocket() ?: Socket()
-        socket.tcpNoDelay = true
-        socket.sendBufferSize = 1024 * 1024
-        socket.receiveBufferSize = 1024 * 1024
-        socket.connect(InetSocketAddress(host, port), timeoutMs)
-        return socket
+        if (isLoopbackHost(host)) {
+            return Socket().apply {
+                tcpNoDelay = true
+                sendBufferSize = 1024 * 1024
+                receiveBufferSize = 1024 * 1024
+                connect(InetSocketAddress(host, port), timeoutMs)
+            }
+        }
+        val net = resolveWifiNetworkForHost(host)
+        if (net != null) {
+            try {
+                val socket = net.socketFactory.createSocket()
+                socket.tcpNoDelay = true
+                socket.sendBufferSize = 1024 * 1024
+                socket.receiveBufferSize = 1024 * 1024
+                socket.connect(InetSocketAddress(host, port), timeoutMs)
+                return socket
+            } catch (primaryErr: Exception) {
+                if (boundNetwork != null) throw primaryErr
+                // Fallback to OS routing (e.g. Wi-Fi Direct p2p0) if heuristic network failed
+            }
+        }
+        val fallbackSocket = Socket()
+        fallbackSocket.tcpNoDelay = true
+        fallbackSocket.sendBufferSize = 1024 * 1024
+        fallbackSocket.receiveBufferSize = 1024 * 1024
+        fallbackSocket.connect(InetSocketAddress(host, port), timeoutMs)
+        return fallbackSocket
     }
 
     fun openUrlConnection(urlString: String): URLConnection {
         val url = URL(urlString)
-        val net = boundNetwork
+        val host = url.host ?: ""
+        if (isLoopbackHost(host)) {
+            return url.openConnection()
+        }
+        val net = resolveWifiNetworkForHost(host)
         return net?.openConnection(url) ?: url.openConnection()
     }
 

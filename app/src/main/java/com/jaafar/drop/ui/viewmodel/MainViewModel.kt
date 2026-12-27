@@ -27,12 +27,19 @@ import com.jaafar.drop.model.TransferMode
 import com.jaafar.drop.model.TransferStatus
 import com.jaafar.drop.model.WifiBand
 import com.jaafar.drop.network.AndroidTransferFileBridge
+import com.jaafar.drop.network.DiscoveredBridgeHost
 import com.jaafar.drop.network.HotspotSessionInfo
 import com.jaafar.drop.network.JaafardropTransferEngine
+import com.jaafar.drop.network.LanBridgeScanner
 import com.jaafar.drop.network.NetworkTelemetryMonitor
 import com.jaafar.drop.network.ShareItBridge
+import com.jaafar.drop.network.ShareItEnhancedBridge
 import com.jaafar.drop.network.ShareItProbeResult
 import com.jaafar.drop.network.ShareMeBridge
+import com.jaafar.drop.network.ShareMeDirectV2Engine
+import com.jaafar.drop.network.ShareMeQrCodec
+import com.jaafar.drop.network.SmartQrClassifier
+import com.jaafar.drop.network.SmartQrOutcome
 import com.jaafar.drop.network.WebShareHostProvider
 import com.jaafar.drop.network.WebShareHttpServer
 import com.jaafar.drop.network.WebShareStatus
@@ -67,6 +74,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     val shareMeBridge = ShareMeBridge(appContext, wifiManager, fileRepo) { _selectedFiles.value }
+    val shareMeDirectEngine = ShareMeDirectV2Engine(
+        fileRepo = fileRepo,
+        wifiManager = wifiManager,
+        bandProvider = { currentBandLabel() },
+        onHistoryRecorded = { entry ->
+            viewModelScope.launch { prefs.addHistoryEntry(entry) }
+        }
+    )
     val shareItBridge = ShareItBridge(wifiManager, fileRepo)
 
     private val _selectedFiles = MutableStateFlow<List<ShareableFile>>(emptyList())
@@ -120,10 +135,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val transferState: StateFlow<ActiveTransferState> = transferEngine.transferState
     val receiverListening: StateFlow<Boolean> = transferEngine.serverListening
     val webShareStatus: StateFlow<WebShareStatus> = webShareServer.status
-    val shareMeDirectLog: StateFlow<List<String>> = shareMeBridge.directLog
-    val shareMeDirectReceiving: StateFlow<Boolean> = shareMeBridge.directReceiving
+    val shareMeDirectLog: StateFlow<List<String>> = shareMeDirectEngine.directLog
+    val shareMeDirectReceiving: StateFlow<Boolean> = shareMeDirectEngine.directReceiving
     val ftpServerRunning: StateFlow<Boolean> = shareMeBridge.ftpServer.running
     val ftpServerUrl: StateFlow<String> = shareMeBridge.ftpServer.ftpUrl
+
+    private val _discoveredBridgeHosts = MutableStateFlow<List<com.jaafar.drop.network.DiscoveredBridgeHost>>(emptyList())
+    val discoveredBridgeHosts: StateFlow<List<com.jaafar.drop.network.DiscoveredBridgeHost>> = _discoveredBridgeHosts.asStateFlow()
+
+    private val _scanningBridges = MutableStateFlow(false)
+    val scanningBridges: StateFlow<Boolean> = _scanningBridges.asStateFlow()
+
+    private val _bridgePrefillHost = MutableStateFlow<String?>(null)
+    val bridgePrefillHost: StateFlow<String?> = _bridgePrefillHost.asStateFlow()
 
     val allDiscoveredPeers: StateFlow<List<PeerDevice>> = combine(
         wifiManager.discoveredPeers,
@@ -602,12 +626,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun connectShareMeFtp(host: String, port: Int, user: String = "anonymous", pass: String = "") {
         viewModelScope.launch {
-            _ftpStatusText.value = if (language.value == AppLanguage.AR) "جاري الاتصال بـ $host:$port..." else "Connecting to $host:$port..."
-            val res = shareMeBridge.ftpClient.connect(host.trim(), port, user.ifBlank { "anonymous" }, pass)
+            telemetryMonitor.refreshNow()
+            wifiManager.bindProcessToWifiNetwork(true)
+            val cleanHost = host.trim()
+            _ftpStatusText.value = if (language.value == AppLanguage.AR) "جاري الاتصال بـ $cleanHost:$port..." else "Connecting to $cleanHost:$port..."
+            val res = shareMeBridge.ftpClient.connect(cleanHost, port, user.ifBlank { "anonymous" }, pass)
             res.onSuccess { pwd ->
                 _ftpConnected.value = true
                 _ftpCurrentPath.value = pwd
-                _ftpStatusText.value = "Connected ($host:$port)"
+                _ftpStatusText.value = if (language.value == AppLanguage.AR) "متصل بـ ShareMe ($cleanHost:$port)" else "Connected ($cleanHost:$port)"
                 listShareMeFtp(pwd)
             }.onFailure { err ->
                 _ftpConnected.value = false
@@ -625,6 +652,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _ftpStatusText.value = err.message ?: "Failed listing $path"
             }
         }
+    }
+
+    fun navigateUpShareMeFtp() {
+        val cur = _ftpCurrentPath.value.trimEnd('/')
+        if (cur.isBlank() || cur == "/") return
+        val parent = cur.substringBeforeLast('/', "").ifBlank { "/" }
+        listShareMeFtp(parent)
     }
 
     fun downloadShareMeFtpEntry(entry: FtpRemoteEntry) {
@@ -686,6 +720,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun disconnectShareMeFtp() {
         viewModelScope.launch(Dispatchers.IO) {
             shareMeBridge.ftpClient.disconnect()
+            wifiManager.bindProcessToWifiNetwork(false)
             _ftpConnected.value = false
             _ftpEntries.value = emptyList()
             _ftpStatusText.value = ""
@@ -696,15 +731,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (ftpServerRunning.value) {
             shareMeBridge.ftpServer.stop()
         } else {
+            telemetryMonitor.refreshNow()
             shareMeBridge.ftpServer.start()
         }
     }
 
     fun toggleShareMeDirect8181Receiver() {
         if (shareMeDirectReceiving.value) {
-            shareMeBridge.stopDirect8181Receiver()
+            shareMeDirectEngine.stopDirect8181Receiver()
         } else {
-            shareMeBridge.startDirect8181Receiver(deviceName.value)
+            telemetryMonitor.refreshNow()
+            wifiManager.bindProcessToWifiNetwork(true)
+            shareMeDirectEngine.startDirect8181Receiver(deviceName.value)
         }
     }
 
@@ -715,8 +753,103 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            val res = shareMeBridge.sendViaDirect8181(targetIp.trim(), port, files, deviceName.value)
+            telemetryMonitor.refreshNow()
+            wifiManager.bindProcessToWifiNetwork(true)
+            val res = shareMeDirectEngine.sendViaDirect8181(targetIp.trim(), port, files, deviceName.value)
             res.onSuccess { showMessage(it) }.onFailure { showMessage("ShareMe :8181 -> ${it.message}") }
+        }
+    }
+
+    fun currentShareMeQrPayload(wifiPassword: String = ""): String {
+        val hs = hotspotState.value
+        val tel = telemetry.value
+        val ssid = hs.ssid.ifBlank { tel.p2pGroupSsid }.ifBlank { tel.ssid }.ifBlank { "Jaafardrop_ShareMe" }
+        val pass = hs.passphrase.ifBlank { tel.p2pGroupPassphrase }.ifBlank { wifiPassword }
+        val ip = hs.hostIp.ifBlank { tel.localIp }.takeIf { it.isNotBlank() && it != "0.0.0.0" } ?: "192.168.43.1"
+        return ShareMeQrCodec.buildReceiveQrPayload(
+            deviceName = deviceName.value,
+            ssid = ssid,
+            passphrase = pass,
+            ipAddress = ip,
+            port = 8181
+        )
+    }
+
+    fun scanLanForBridges(ports: List<Int>) {
+        if (_scanningBridges.value) return
+        viewModelScope.launch {
+            _scanningBridges.value = true
+            telemetryMonitor.refreshNow()
+            wifiManager.bindProcessToWifiNetwork(true)
+            val tel = telemetry.value
+            val found = LanBridgeScanner.scanForServices(
+                wifiManager = wifiManager,
+                localIp = tel.localIp,
+                gatewayIp = tel.gatewayIp,
+                ports = ports
+            )
+            _discoveredBridgeHosts.value = found
+            _scanningBridges.value = false
+            if (found.isEmpty()) {
+                showMessage(
+                    if (language.value == AppLanguage.AR) "لم يتم العثور على منافذ مفتوحة — تأكد من الاتصال بنقطة الاتصال أو الواي فاي المشترك"
+                    else "No open ShareMe/SHAREit bridge ports found on Wi-Fi"
+                )
+            } else {
+                val first = found.first()
+                _bridgePrefillHost.value = "${first.ip}:${first.port}"
+                showMessage(
+                    if (language.value == AppLanguage.AR) "تم العثور على ${first.serviceLabel}: ${first.ip}:${first.port}"
+                    else "Found ${first.serviceLabel}: ${first.ip}:${first.port}"
+                )
+            }
+        }
+    }
+
+    fun bindWifiForBridge(enable: Boolean) {
+        telemetryMonitor.refreshNow()
+        wifiManager.bindProcessToWifiNetwork(enable)
+    }
+
+    fun handleScannedQrSmart(raw: String) {
+        setShowQrScanner(false)
+        when (val outcome = SmartQrClassifier.classify(raw)) {
+            is SmartQrOutcome.ProprietaryShareItAppQr -> {
+                _activeTransferMode.value = TransferMode.SHAREIT
+                _isConnectSheetOpen.value = true
+                val msg = if (language.value == AppLanguage.AR) {
+                    "هذا رمز SHAREit التطبيقي المغلق. في SHAREit افتح «WebShare (:2999)» أو استخدم «إرسال Jaafardrop عبر QR» لنقل التطبيق فوراً."
+                } else {
+                    "This is SHAREit's closed app-to-app QR. Switch SHAREit to 'WebShare (:2999)' or beam Jaafardrop APK."
+                }
+                _shareItStatus.value = msg
+                showMessage(msg)
+            }
+            is SmartQrOutcome.Standard -> {
+                val parsed = outcome.parsed
+                if (parsed is ParsedQrPayload.ShareMeDirect) {
+                    _activeTransferMode.value = TransferMode.SHAREME
+                    _isConnectSheetOpen.value = true
+                    _bridgePrefillHost.value = "${parsed.hostIp}:${parsed.port}"
+                    if (parsed.ssid.isNotBlank()) {
+                        wifiManager.connectToWifiWithSpecifier(parsed.ssid, parsed.passphrase) { ok, msg ->
+                            telemetryMonitor.refreshNow()
+                            if (ok) {
+                                showMessage(
+                                    if (language.value == AppLanguage.AR) "تم الاتصال بـ ${parsed.ssid} — الهدف ${parsed.hostIp}:${parsed.port}"
+                                    else "Joined ${parsed.ssid} -> ${parsed.hostIp}:${parsed.port}"
+                                )
+                            } else {
+                                showMessage("$msg • كلمة السر: ${parsed.passphrase}")
+                            }
+                        }
+                    } else {
+                        showMessage("ShareMe -> ${parsed.hostIp}:${parsed.port}")
+                    }
+                } else {
+                    handleScannedQr(raw)
+                }
+            }
         }
     }
 
@@ -724,8 +857,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun probeShareIt(customIpOrUrl: String? = null) {
         viewModelScope.launch {
-            _shareItStatus.value = if (language.value == AppLanguage.AR) "جاري البحث عن SHAREit WebShare (:2999)..." else "Probing SHAREit WebShare (:2999)..."
-            val result = shareItBridge.probeGateways(customIpOrUrl, telemetry.value.gatewayIp)
+            telemetryMonitor.refreshNow()
+            wifiManager.bindProcessToWifiNetwork(true)
+            _shareItStatus.value = if (language.value == AppLanguage.AR) "جاري فحص بوابة SHAREit WebShare (:2999)..." else "Probing SHAREit WebShare (:2999)..."
+            val tel = telemetry.value
+            val result = ShareItEnhancedBridge.probeAndExtract(
+                wifiManager = wifiManager,
+                customIpOrUrl = customIpOrUrl,
+                gatewayIp = tel.gatewayIp,
+                localIp = tel.localIp
+            )
             _shareItProbe.value = result
             _shareItStatus.value = result.message
         }
@@ -733,6 +874,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun downloadShareItLink(url: String, fileName: String) {
         viewModelScope.launch {
+            wifiManager.bindProcessToWifiNetwork(true)
             _shareItStatus.value = "Downloading $fileName..."
             val res = shareItBridge.downloadFromUrl(url, fileName) { received, total, speed ->
                 val pct = if (total > 0) " (${(received * 100 / total)}%)" else ""
@@ -763,11 +905,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openShareItPortal(url: String) {
+        wifiManager.bindProcessToWifiNetwork(true)
         _shareItPortalUrl.value = url
     }
 
     fun closeShareItPortal() {
         _shareItPortalUrl.value = null
+        wifiManager.bindProcessToWifiNetwork(false)
     }
 
     fun currentBandLabel(): String {
@@ -788,6 +932,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
         telemetryMonitor.stopMonitoring()
         shareMeBridge.stopBleDiscovery()
+        shareMeDirectEngine.stopDirect8181Receiver()
         stopBroadcastAndServers()
         wifiManager.release()
     }

@@ -94,9 +94,9 @@ class NetworkTelemetryMonitor(private val context: Context) {
     @SuppressLint("MissingPermission")
     fun refreshNow() {
         var wifiInfo: WifiInfo? = null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val active = connectivityManager.activeNetwork
-            val caps = active?.let { connectivityManager.getNetworkCapabilities(it) }
+        var wifiNetwork: Network? = findBestWifiNetwork()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && wifiNetwork != null) {
+            val caps = connectivityManager.getNetworkCapabilities(wifiNetwork)
             if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
                 wifiInfo = caps.transportInfo as? WifiInfo
             }
@@ -105,11 +105,26 @@ class NetworkTelemetryMonitor(private val context: Context) {
             @Suppress("DEPRECATION")
             wifiInfo = runCatching { wifiManager.connectionInfo }.getOrNull()
         }
-        updateFromWifiInfo(wifiInfo)
+        updateFromWifiInfo(wifiInfo, wifiNetwork)
+    }
+
+    private fun findBestWifiNetwork(): Network? {
+        val active = connectivityManager.activeNetwork
+        if (active != null &&
+            connectivityManager.getNetworkCapabilities(active)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        ) {
+            return active
+        }
+        val all = runCatching { connectivityManager.allNetworks }.getOrNull().orEmpty()
+        return all.firstOrNull { net ->
+            connectivityManager.getNetworkCapabilities(net)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
     }
 
     @SuppressLint("MissingPermission")
-    private fun updateFromWifiInfo(info: WifiInfo?) {
+    private fun updateFromWifiInfo(info: WifiInfo?, wifiNetwork: Network? = findBestWifiNetwork()) {
         val support5 = runCatching { wifiManager.is5GHzBandSupported }.getOrDefault(true)
         val support6 = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { wifiManager.is6GHzBandSupported }.getOrDefault(false)
@@ -137,12 +152,17 @@ class NetworkTelemetryMonitor(private val context: Context) {
             if (freq >= 5000) "Wi-Fi 5GHz (802.11ac/n)" else "Wi-Fi 2.4GHz"
         }
 
-        val localIp = resolveBestLocalIp()
-        val gatewayIp = resolveGatewayIp(localIp)
+        val linkLocalIp = resolveWifiNetworkIp(wifiNetwork)
+        val localIp = if (_telemetry.value.p2pIsGroupOwner) {
+            resolveBestLocalIp().takeIf { it != "0.0.0.0" } ?: linkLocalIp
+        } else {
+            linkLocalIp.takeIf { it != "0.0.0.0" } ?: resolveBestLocalIp()
+        }
+        val gatewayIp = resolveGatewayIp(localIp, wifiNetwork)
 
         _telemetry.update { prev ->
             prev.copy(
-                isWifiConnected = freq > 0 || localIp != "0.0.0.0",
+                isWifiConnected = freq > 0 || localIp != "0.0.0.0" || wifiNetwork != null,
                 ssid = cleanSsid,
                 frequencyMhz = freq,
                 band = band,
@@ -158,8 +178,33 @@ class NetworkTelemetryMonitor(private val context: Context) {
         }
     }
 
+    private fun resolveWifiNetworkIp(wifiNetwork: Network?): String {
+        val lp = wifiNetwork?.let { runCatching { connectivityManager.getLinkProperties(it) }.getOrNull() }
+        val ipv4 = lp?.linkAddresses
+            ?.mapNotNull { it.address as? Inet4Address }
+            ?.firstOrNull { !it.isLoopbackAddress && !(it.hostAddress ?: "").startsWith("169.254.") }
+            ?.hostAddress
+        return ipv4 ?: "0.0.0.0"
+    }
+
     @Suppress("DEPRECATION")
-    private fun resolveGatewayIp(localIp: String): String {
+    private fun resolveGatewayIp(localIp: String, wifiNetwork: Network? = findBestWifiNetwork()): String {
+        val lp = wifiNetwork?.let { runCatching { connectivityManager.getLinkProperties(it) }.getOrNull() }
+        if (lp != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val dhcpSrv = lp.dhcpServerAddress?.hostAddress
+                if (!dhcpSrv.isNullOrBlank() && dhcpSrv != "0.0.0.0") {
+                    return dhcpSrv
+                }
+            }
+            val routeGw = lp.routes
+                .firstOrNull { it.hasGateway() && it.gateway is Inet4Address && (it.gateway?.hostAddress ?: "") != "0.0.0.0" }
+                ?.gateway
+                ?.hostAddress
+            if (!routeGw.isNullOrBlank()) {
+                return routeGw
+            }
+        }
         val dhcp = runCatching { wifiManager.dhcpInfo }.getOrNull()
         val gwInt = dhcp?.gateway ?: 0
         if (gwInt != 0) {
@@ -167,7 +212,7 @@ class NetworkTelemetryMonitor(private val context: Context) {
         }
         if (localIp.startsWith("192.168.43.")) return "192.168.43.1"
         if (localIp.startsWith("192.168.49.")) return "192.168.49.1"
-        if (localIp.count { it == '.' } == 3) {
+        if (localIp.count { it == '.' } == 3 && localIp != "0.0.0.0") {
             return localIp.substringBeforeLast('.') + ".1"
         }
         return "192.168.43.1"

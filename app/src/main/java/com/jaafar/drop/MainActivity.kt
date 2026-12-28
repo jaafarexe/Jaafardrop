@@ -55,8 +55,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jaafar.drop.data.StringsProvider
+import com.jaafar.drop.model.ActiveTransferState
 import com.jaafar.drop.model.AppLanguage
 import com.jaafar.drop.model.FileCategory
+import com.jaafar.drop.model.SessionRole
 import com.jaafar.drop.model.TransferMode
 import com.jaafar.drop.ui.components.QrBitmapImage
 import com.jaafar.drop.ui.components.QrScannerDialog
@@ -108,7 +110,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(pendingIncomingUris) {
                 if (pendingIncomingUris.isNotEmpty()) {
                     vm.addSystemPickedUris(pendingIncomingUris)
-                    vm.openConnectSheet(TransferMode.JAAFARDROP)
+                    vm.openSendSessionWithQr(autoOpenScanner = true)
                     pendingIncomingUris = emptyList()
                 }
             }
@@ -156,10 +158,12 @@ private fun JaafardropRoot(vm: MainViewModel) {
     val currentTab by vm.currentTab.collectAsState()
     val isConnectSheetOpen by vm.isConnectSheetOpen.collectAsState()
     val activeMode by vm.activeTransferMode.collectAsState()
+    val sessionRole by vm.sessionRole.collectAsState()
     val telemetry by vm.telemetry.collectAsState()
     val hotspot by vm.hotspotState.collectAsState()
     val selectedFiles by vm.selectedFiles.collectAsState()
     val transferState by vm.transferState.collectAsState()
+    val sessionReceivedFiles by vm.sessionReceivedFiles.collectAsState()
     val receiverListening by vm.receiverListening.collectAsState()
     val discoveredPeers by vm.allDiscoveredPeers.collectAsState()
     val webShareStatus by vm.webShareStatus.collectAsState()
@@ -256,9 +260,11 @@ private fun JaafardropRoot(vm: MainViewModel) {
                             strings = strings,
                             language = language,
                             activeMode = activeMode,
+                            sessionRole = sessionRole,
                             telemetry = telemetry,
                             hotspot = hotspot,
                             transferState = transferState,
+                            sessionReceivedFiles = sessionReceivedFiles,
                             receiverListening = receiverListening,
                             discoveredPeers = discoveredPeers,
                             selectedFiles = selectedFiles,
@@ -280,7 +286,7 @@ private fun JaafardropRoot(vm: MainViewModel) {
                             bridgePrefillHost = bridgePrefillHost,
                             shareMeQrPayloadProvider = { pass -> vm.currentShareMeQrPayload(pass) },
                             onBack = { vm.closeConnectSheet() },
-                            onSelectMode = { vm.setActiveMode(it) },
+                            onPickFiles = { vm.selectTab(1) },
                             onOpenQrScanner = { vm.setShowQrScanner(true) },
                             onStart5GhzGroup = { vm.startUltraFastReceiveMode() },
                             onStartLocalHotspot = { vm.startLocalHotspotWithWebShare() },
@@ -288,7 +294,9 @@ private fun JaafardropRoot(vm: MainViewModel) {
                             onStartPeerDiscovery = { vm.startPeerDiscovery() },
                             onSendToPeer = { vm.sendSelectedToPeer(it) },
                             onSendToManualIp = { ip, port -> vm.sendSelectedToManualIp(ip, port) },
-                            onCancelTransfer = { vm.transferEngine.cancelActiveTransfer() },
+                            onCancelTransfer = { vm.cancelAllTransfers() },
+                            onDismissTransferState = { vm.transferEngine.setExternalState(ActiveTransferState()) },
+                            onClearReceivedFiles = { vm.clearSessionReceivedFiles() },
                             onConnectFtp = { h, p, u, pw -> vm.connectShareMeFtp(h, p, u, pw) },
                             onDisconnectFtp = { vm.disconnectShareMeFtp() },
                             onDownloadFtpEntry = { vm.downloadShareMeFtpEntry(it) },
@@ -304,8 +312,7 @@ private fun JaafardropRoot(vm: MainViewModel) {
                             onOpenShareItPortal = { vm.openShareItPortal(it) },
                             onCloseShareItPortal = { vm.closeShareItPortal() },
                             onStartWebShare = { vm.startWebShareWithHotspotIfNeeded() },
-                            onStopWebShare = { vm.webShareServer.stop() },
-                            onBeamAppQr = { vm.startApkWebShareBeam() }
+                            onStopWebShare = { vm.webShareServer.stop() }
                         )
                     } else {
                         when (currentTab) {
@@ -320,20 +327,25 @@ private fun JaafardropRoot(vm: MainViewModel) {
                                 onRequestPermissions = { permLauncher.launch(requiredPermissions.toTypedArray()) },
                                 onToggleLanguage = { vm.toggleLanguage() },
                                 onOpenThemes = { vm.selectTab(3) },
-                                onOpenSendFiles = { vm.selectTab(1) },
+                                onOpenSendFiles = {
+                                    vm.setActiveMode(TransferMode.JAAFARDROP)
+                                    vm.selectTab(1)
+                                },
                                 onOpenAppsExtractor = {
+                                    vm.setActiveMode(TransferMode.JAAFARDROP)
                                     vm.loadCategory(FileCategory.APPS)
                                     vm.selectTab(1)
                                 },
-                                onStartReceive5Ghz = {
-                                    vm.startUltraFastReceiveMode()
-                                    vm.openConnectSheet(TransferMode.JAAFARDROP)
-                                },
+                                onStartReceive5Ghz = { vm.openReceiveSession5Ghz() },
                                 onSelectMode = { mode ->
-                                    if (mode == TransferMode.WEBSHARE) {
-                                        vm.startWebShareWithHotspotIfNeeded()
+                                    when (mode) {
+                                        TransferMode.JAAFARDROP -> vm.openSendSessionWithQr(autoOpenScanner = true)
+                                        TransferMode.WEBSHARE -> {
+                                            vm.startWebShareWithHotspotIfNeeded()
+                                            vm.openConnectSheet(TransferMode.WEBSHARE, SessionRole.SEND)
+                                        }
+                                        else -> vm.openConnectSheet(mode, SessionRole.SEND)
                                     }
-                                    vm.openConnectSheet(mode)
                                 },
                                 onOpenQrScanner = { vm.setShowQrScanner(true) },
                                 onShareAppWebQr = { vm.startApkWebShareBeam() },
@@ -355,7 +367,13 @@ private fun JaafardropRoot(vm: MainViewModel) {
                                 onNavigateUpDir = { vm.navigateUpDirectory() },
                                 onSystemPickedUris = { vm.addSystemPickedUris(it) },
                                 onClearSelection = { vm.clearSelectedFiles() },
-                                onSendNow = { vm.openConnectSheet(activeMode) }
+                                onSendNow = {
+                                    if (activeMode == TransferMode.JAAFARDROP) {
+                                        vm.openSendSessionWithQr(autoOpenScanner = true)
+                                    } else {
+                                        vm.openConnectSheet(activeMode, SessionRole.SEND)
+                                    }
+                                }
                             )
 
                             2 -> HistoryScreen(

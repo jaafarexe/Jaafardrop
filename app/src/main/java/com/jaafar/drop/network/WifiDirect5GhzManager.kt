@@ -218,7 +218,7 @@ class WifiDirect5GhzManager(
             mgr.createGroup(channel, config, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
                     onStatus(if (prefer5Ghz) "5GHz Wi-Fi Direct Group Created" else "Wi-Fi Direct Group Created")
-                    mainHandler.postDelayed({ refreshP2pGroup(mgr, channel) }, 650)
+                    scheduleP2pGroupCheckOrFallback(mgr, channel, onStatus)
                 }
 
                 override fun onFailure(reason: Int) {
@@ -231,7 +231,7 @@ class WifiDirect5GhzManager(
                     mgr.createGroup(channel, autoConfig, object : WifiP2pManager.ActionListener {
                         override fun onSuccess() {
                             onStatus("Wi-Fi Direct Group Created (Auto Band Fallback)")
-                            mainHandler.postDelayed({ refreshP2pGroup(mgr, channel) }, 650)
+                            scheduleP2pGroupCheckOrFallback(mgr, channel, onStatus)
                         }
 
                         override fun onFailure(r2: Int) {
@@ -239,7 +239,7 @@ class WifiDirect5GhzManager(
                             mgr.createGroup(channel, object : WifiP2pManager.ActionListener {
                                 override fun onSuccess() {
                                     onStatus("Wi-Fi Direct Legacy Group Created")
-                                    mainHandler.postDelayed({ refreshP2pGroup(mgr, channel) }, 650)
+                                    scheduleP2pGroupCheckOrFallback(mgr, channel, onStatus)
                                 }
 
                                 override fun onFailure(r3: Int) {
@@ -255,7 +255,7 @@ class WifiDirect5GhzManager(
             mgr.createGroup(channel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
                     onStatus("Wi-Fi Direct Group Created")
-                    mainHandler.postDelayed({ refreshP2pGroup(mgr, channel) }, 650)
+                    scheduleP2pGroupCheckOrFallback(mgr, channel, onStatus)
                 }
 
                 override fun onFailure(reason: Int) {
@@ -263,6 +263,24 @@ class WifiDirect5GhzManager(
                 }
             })
         }
+    }
+
+    private fun scheduleP2pGroupCheckOrFallback(
+        mgr: WifiP2pManager,
+        channel: WifiP2pManager.Channel,
+        onStatus: (String) -> Unit
+    ) {
+        mainHandler.postDelayed({ refreshP2pGroup(mgr, channel) }, 650)
+        mainHandler.postDelayed({
+            if (!_hotspotState.value.active) {
+                refreshP2pGroup(mgr, channel)
+            }
+        }, 1600)
+        mainHandler.postDelayed({
+            if (!_hotspotState.value.active && localHotspotReservation == null) {
+                startLocalOnlyHotspot(onStatus)
+            }
+        }, 3500)
     }
 
     @SuppressLint("MissingPermission")

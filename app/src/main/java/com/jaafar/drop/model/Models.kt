@@ -283,3 +283,20 @@ data class FtpRemoteEntry(
     val sizeBytes: Long,
     val rawLine: String = ""
 )
+
+enum class SessionRole {
+    SEND,
+    RECEIVE
+}
+
+data class ReceivedFileRecord(
+    val id: String,
+    val name: String,
+    val savedPath: String,
+    val sizeBytes: Long,
+    val mimeType: String,
+    val isApk: Boolean,
+    val mode: TransferMode,
+    val peerName: String,
+    val timestampMillis: Long = System.currentTimeMillis()
+)

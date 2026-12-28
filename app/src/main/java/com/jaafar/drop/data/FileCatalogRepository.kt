@@ -36,7 +36,7 @@ class FileCatalogRepository(private val context: Context) {
         val apkFile = File(info.sourceDir)
         return ShareableFile(
             id = "self_apk",
-            name = "Jaafardrop_v1.2.apk",
+            name = "Jaafardrop_v1.3.apk",
             sizeBytes = apkFile.length(),
             mimeType = "application/vnd.android.package-archive",
             category = FileCategory.APPS,

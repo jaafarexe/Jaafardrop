@@ -475,7 +475,7 @@ object ShareItEnhancedBridge {
                     connectTimeout = 2800
                     readTimeout = 3500
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) Jaafardrop/1.2")
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) Jaafardrop/1.3")
                 }
                 val code = conn.responseCode
                 val body = runCatching {

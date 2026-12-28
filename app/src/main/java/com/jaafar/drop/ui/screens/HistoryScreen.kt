@@ -1,6 +1,6 @@
 package com.jaafar.drop.ui.screens
 
-import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,11 +14,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,9 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import com.jaafar.drop.data.AppStrings
+import com.jaafar.drop.data.DeviceFileOpener
 import com.jaafar.drop.data.FileCatalogRepository
+import com.jaafar.drop.data.OpenFileOutcome
 import com.jaafar.drop.model.AppLanguage
 import com.jaafar.drop.model.TransferDirection
 import com.jaafar.drop.model.TransferHistoryEntry
@@ -134,6 +135,9 @@ fun HistoryScreen(
         } else {
             items(history, key = { it.id }) { entry ->
                 val isSend = entry.direction == TransferDirection.SENDING
+                val savedFile = entry.savedPath?.let { File(it) }?.takeIf { it.exists() }
+                val isApk = savedFile != null && DeviceFileOpener.isApkFile(savedFile.name)
+
                 LiquidGlassCard(contentPadding = PaddingValues(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -171,26 +175,27 @@ fun HistoryScreen(
                                 }
                             }
                         }
-                        if (!entry.savedPath.isNullOrBlank()) {
-                            IconButton(onClick = {
-                                val f = File(entry.savedPath)
-                                if (f.exists()) {
-                                    runCatching {
-                                        val uri = FileProvider.getUriForFile(
-                                            context,
-                                            "${context.packageName}.fileprovider",
-                                            f
-                                        )
-                                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(uri, FileCatalogRepository.guessMime(f.name))
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        if (savedFile != null) {
+                            LiquidGlassButton(
+                                text = if (isApk) (if (isArabic) "تثبيت" else "Install") else (if (isArabic) "فتح" else "Open"),
+                                icon = if (isApk) Icons.Rounded.Android else Icons.AutoMirrored.Rounded.OpenInNew,
+                                isPrimary = isApk,
+                                accentColor = if (isApk) Color(0xFF34D399) else accent,
+                                onClick = {
+                                    val res = DeviceFileOpener.openOrInstall(context, savedFile.absolutePath)
+                                    res.onSuccess { out ->
+                                        if (out == OpenFileOutcome.NEEDS_UNKNOWN_SOURCES_PERMISSION) {
+                                            Toast.makeText(
+                                                context,
+                                                if (isArabic) "فعّل خيار التثبيت من هذا المصدر ثم اضغط تثبيت" else "Allow app installs, then tap Install",
+                                                Toast.LENGTH_LONG
+                                            ).show()
                                         }
-                                        context.startActivity(Intent.createChooser(intent, f.name))
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, err.message ?: "Cannot open file", Toast.LENGTH_SHORT).show()
                                     }
                                 }
-                            }) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = accent)
-                            }
+                            )
                         }
                     }
                 }

@@ -43,8 +43,10 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.CRC32
 
@@ -83,7 +85,8 @@ class JaafardropTransferEngine(
             connect(InetSocketAddress(host, port), 10_000)
         }
     },
-    private val onHistoryRecorded: suspend (TransferHistoryEntry) -> Unit = {}
+    private val onHistoryRecorded: suspend (TransferHistoryEntry) -> Unit = {},
+    private val onEachFileReceived: (File, String, String, String) -> Unit = { _, _, _, _ -> }
 ) {
     companion object {
         const val DEFAULT_CONTROL_PORT = 47777
@@ -104,6 +107,9 @@ class JaafardropTransferEngine(
     private var dataServerSocket: ServerSocket? = null
     private var serverJob: Job? = null
     private var activeTransferJob: Job? = null
+    private val cancelRequested = AtomicBoolean(false)
+    private val activeControlSockets = Collections.synchronizedSet(mutableSetOf<Socket>())
+    private val activeDataSockets = Collections.synchronizedSet(mutableSetOf<Socket>())
 
     var actualControlPort: Int = DEFAULT_CONTROL_PORT
         private set
@@ -197,6 +203,7 @@ class JaafardropTransferEngine(
     ) {
         var session: IncomingSession? = null
         var meterJob: Job? = null
+        activeControlSockets.add(socket)
         try {
             socket.tcpNoDelay = true
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
@@ -216,6 +223,7 @@ class JaafardropTransferEngine(
                         )
                     }
                     "OFFER" -> {
+                        cancelRequested.set(false)
                         val sessionId = msg.optString("sessionId", UUID.randomUUID().toString())
                         val sender = msg.optString("sender", "Peer")
                         val band = msg.optString("band", currentBandProvider())
@@ -272,7 +280,7 @@ class JaafardropTransferEngine(
                             var lastTs = System.currentTimeMillis()
                             var peak = 0.0
                             val samples = mutableListOf<Float>()
-                            while (isActive && activeSessions.containsKey(sessionId)) {
+                            while (isActive && activeSessions.containsKey(sessionId) && !cancelRequested.get()) {
                                 delay(250)
                                 val now = System.currentTimeMillis()
                                 val dt = (now - lastTs).coerceAtLeast(1L)
@@ -289,22 +297,24 @@ class JaafardropTransferEngine(
                                 val doneFiles = newSession.targets.values
                                     .count { it.receivedBytes.get() >= it.expectedSize }
 
-                                _transferState.value = ActiveTransferState(
-                                    status = TransferStatus.TRANSFERRING,
-                                    direction = TransferDirection.RECEIVING,
-                                    mode = TransferMode.JAAFARDROP,
-                                    peerName = sender,
-                                    currentFileName = currentFile,
-                                    completedFiles = doneFiles,
-                                    totalFiles = newSession.targets.size,
-                                    bytesTransferred = cur,
-                                    totalBytes = newSession.totalBytes,
-                                    currentSpeedMbps = speedMBps,
-                                    peakSpeedMbps = peak,
-                                    activeStreams = streams,
-                                    speedSamples = samples.toList(),
-                                    statusMessage = "Receiving via $band ($streams streams)"
-                                )
+                                if (!cancelRequested.get()) {
+                                    _transferState.value = ActiveTransferState(
+                                        status = TransferStatus.TRANSFERRING,
+                                        direction = TransferDirection.RECEIVING,
+                                        mode = TransferMode.JAAFARDROP,
+                                        peerName = sender,
+                                        currentFileName = currentFile,
+                                        completedFiles = doneFiles,
+                                        totalFiles = newSession.targets.size,
+                                        bytesTransferred = cur,
+                                        totalBytes = newSession.totalBytes,
+                                        currentSpeedMbps = speedMBps,
+                                        peakSpeedMbps = peak,
+                                        activeStreams = streams,
+                                        speedSamples = samples.toList(),
+                                        statusMessage = "Receiving via $band ($streams streams)"
+                                    )
+                                }
 
                                 val pct = if (newSession.totalBytes > 0) {
                                     ((cur * 100) / newSession.totalBytes).toInt().coerceIn(0, 100)
@@ -337,6 +347,7 @@ class JaafardropTransferEngine(
                         if (s != null) {
                             var allOk = true
                             var firstSavedPath: String? = null
+                            val savedList = mutableListOf<IncomingFileTarget>()
                             s.targets.values.sortedBy { it.index }.forEach { t ->
                                 runCatching { t.channel.force(true) }
                                 runCatching { t.channel.close() }
@@ -346,6 +357,7 @@ class JaafardropTransferEngine(
                                     t.partFile.renameTo(t.finalFile)
                                     if (firstSavedPath == null) firstSavedPath = t.finalFile.absolutePath
                                     fileBridge.onFileSaved(t.finalFile, t.mime)
+                                    savedList.add(t)
                                 } else {
                                     allOk = false
                                 }
@@ -365,6 +377,10 @@ class JaafardropTransferEngine(
                                     statusMessage = if (allOk) "Saved ${s.targets.size} file(s)" else "Size mismatch",
                                     errorMessage = if (allOk) null else "Some chunks were incomplete"
                                 )
+                            }
+
+                            savedList.forEach { t ->
+                                onEachFileReceived(t.finalFile, t.mime, s.senderName, s.band)
                             }
 
                             onHistoryRecorded(
@@ -403,7 +419,7 @@ class JaafardropTransferEngine(
                             cleanupSessionOnError(it)
                         }
                         _transferState.update {
-                            it.copy(status = TransferStatus.CANCELLED, statusMessage = "Cancelled by sender")
+                            it.copy(status = TransferStatus.CANCELLED, statusMessage = "Cancelled by sender", errorMessage = null)
                         }
                         context?.let { TransferForegroundService.stop(it) }
                         break
@@ -415,18 +431,22 @@ class JaafardropTransferEngine(
             session?.let {
                 if (activeSessions.remove(it.sessionId) != null) {
                     cleanupSessionOnError(it)
-                    _transferState.update { st ->
-                        st.copy(status = TransferStatus.FAILED, errorMessage = "Connection interrupted")
+                    if (!cancelRequested.get() && _transferState.value.status != TransferStatus.CANCELLED) {
+                        _transferState.update { st ->
+                            st.copy(status = TransferStatus.FAILED, errorMessage = "Connection interrupted")
+                        }
                     }
                     context?.let { ctx -> TransferForegroundService.stop(ctx) }
                 }
             }
         } finally {
+            activeControlSockets.remove(socket)
             runCatching { socket.close() }
         }
     }
 
     private suspend fun handleIncomingDataLane(socket: Socket) {
+        activeDataSockets.add(socket)
         try {
             socket.tcpNoDelay = true
             socket.receiveBufferSize = 1024 * 1024
@@ -441,7 +461,7 @@ class JaafardropTransferEngine(
             val sessionId = String(sidBytes, Charsets.UTF_8)
             val session = activeSessions[sessionId] ?: return
 
-            while (true) {
+            while (!cancelRequested.get()) {
                 val fileIndex = input.readInt()
                 if (fileIndex < 0) break // End of worker stream
                 val offset = input.readLong()
@@ -476,6 +496,7 @@ class JaafardropTransferEngine(
             }
         } catch (_: Exception) {
         } finally {
+            activeDataSockets.remove(socket)
             runCatching { socket.close() }
         }
     }
@@ -493,6 +514,7 @@ class JaafardropTransferEngine(
             onComplete(false, "No files selected")
             return
         }
+        cancelRequested.set(false)
         activeTransferJob?.cancel()
         activeTransferJob = scope.launch {
             val result = sendFilesBlocking(
@@ -520,6 +542,7 @@ class JaafardropTransferEngine(
         val totalBytes = files.sumOf { it.sizeBytes.coerceAtLeast(0L) }
         val startTime = System.currentTimeMillis()
         var controlSocket: Socket? = null
+        cancelRequested.set(false)
 
         try {
             _transferState.value = ActiveTransferState(
@@ -534,6 +557,9 @@ class JaafardropTransferEngine(
             )
 
             controlSocket = socketConnector(targetIp, controlPort)
+            activeControlSockets.add(controlSocket)
+            if (cancelRequested.get()) throw CancellationException("Cancelled")
+
             val writer = PrintWriter(OutputStreamWriter(controlSocket.getOutputStream(), Charsets.UTF_8), true)
             val reader = BufferedReader(InputStreamReader(controlSocket.getInputStream(), Charsets.UTF_8))
 
@@ -561,6 +587,7 @@ class JaafardropTransferEngine(
             )
 
             val respLine = reader.readLine() ?: throw IllegalStateException("Receiver closed connection")
+            if (cancelRequested.get()) throw CancellationException("Cancelled")
             val resp = JSONObject(respLine)
             if (resp.optString("type") != "ACCEPT") {
                 throw IllegalStateException("Transfer rejected by receiver")
@@ -594,7 +621,7 @@ class JaafardropTransferEngine(
                 var lastTs = System.currentTimeMillis()
                 var peak = 0.0
                 val samples = mutableListOf<Float>()
-                while (isActive) {
+                while (isActive && !cancelRequested.get()) {
                     delay(250)
                     val now = System.currentTimeMillis()
                     val dt = (now - lastTs).coerceAtLeast(1L)
@@ -605,22 +632,24 @@ class JaafardropTransferEngine(
                     samples.add(speedMBps.toFloat())
                     if (samples.size > 36) samples.removeAt(0)
 
-                    _transferState.value = ActiveTransferState(
-                        status = TransferStatus.TRANSFERRING,
-                        direction = TransferDirection.SENDING,
-                        mode = TransferMode.JAAFARDROP,
-                        peerName = receiverName,
-                        currentFileName = currentFileName.value,
-                        completedFiles = completedFiles.get().toInt(),
-                        totalFiles = files.size,
-                        bytesTransferred = cur,
-                        totalBytes = totalBytes,
-                        currentSpeedMbps = speedMBps,
-                        peakSpeedMbps = peak,
-                        activeStreams = streams,
-                        speedSamples = samples.toList(),
-                        statusMessage = "Ultra-Fast $bandLabel • $streams parallel lanes"
-                    )
+                    if (!cancelRequested.get()) {
+                        _transferState.value = ActiveTransferState(
+                            status = TransferStatus.TRANSFERRING,
+                            direction = TransferDirection.SENDING,
+                            mode = TransferMode.JAAFARDROP,
+                            peerName = receiverName,
+                            currentFileName = currentFileName.value,
+                            completedFiles = completedFiles.get().toInt(),
+                            totalFiles = files.size,
+                            bytesTransferred = cur,
+                            totalBytes = totalBytes,
+                            currentSpeedMbps = speedMBps,
+                            peakSpeedMbps = peak,
+                            activeStreams = streams,
+                            speedSamples = samples.toList(),
+                            statusMessage = "Ultra-Fast $bandLabel • $streams parallel lanes"
+                        )
+                    }
                     val pct = if (totalBytes > 0) ((cur * 100) / totalBytes).toInt().coerceIn(0, 100) else 100
                     context?.let {
                         TransferForegroundService.startOrUpdate(
@@ -639,6 +668,7 @@ class JaafardropTransferEngine(
                 // Producer coroutine reading files into CHUNK_SIZE frames
                 val producer = launch {
                     files.forEachIndexed { fileIdx, shareable ->
+                        if (cancelRequested.get() || !isActive) throw CancellationException("Cancelled")
                         currentFileName.value = shareable.name
                         val stream = fileBridge.openInputStream(shareable)
                             ?: throw IllegalStateException("Cannot open ${shareable.name}")
@@ -646,7 +676,7 @@ class JaafardropTransferEngine(
                             val buf = ByteArray(CHUNK_SIZE)
                             var offset = 0L
                             var emittedAny = false
-                            while (true) {
+                            while (!cancelRequested.get() && isActive) {
                                 val read = readFullyChunk(input, buf)
                                 if (read <= 0) break
                                 emittedAny = true
@@ -655,7 +685,7 @@ class JaafardropTransferEngine(
                                 channel.send(ChunkWork(fileIdx, offset, payload, crc))
                                 offset += read
                             }
-                            if (!emittedAny) {
+                            if (!emittedAny && !cancelRequested.get()) {
                                 channel.send(ChunkWork(fileIdx, 0L, ByteArray(0), 0L))
                             }
                         }
@@ -668,9 +698,10 @@ class JaafardropTransferEngine(
                 val workers = (0 until streams).map {
                     launch {
                         val dataSock = socketConnector(targetIp, dataPort)
-                        dataSock.use { sock ->
-                            val out = DataOutputStream(BufferedOutputStream(sock.getOutputStream(), 512 * 1024))
-                            val inp = DataInputStream(sock.getInputStream())
+                        activeDataSockets.add(dataSock)
+                        try {
+                            val out = DataOutputStream(BufferedOutputStream(dataSock.getOutputStream(), 512 * 1024))
+                            val inp = DataInputStream(dataSock.getInputStream())
 
                             val sidBytes = sessionId.toByteArray(Charsets.UTF_8)
                             out.writeInt(MAGIC)
@@ -679,6 +710,7 @@ class JaafardropTransferEngine(
                             out.flush()
 
                             for (work in channel) {
+                                if (cancelRequested.get() || !isActive) throw CancellationException("Cancelled")
                                 out.writeInt(work.fileIndex)
                                 out.writeLong(work.offset)
                                 out.writeInt(work.data.size)
@@ -689,7 +721,6 @@ class JaafardropTransferEngine(
                                 out.flush()
                                 val ack = inp.readUnsignedByte()
                                 if (ack != 0x06) {
-                                    // Retry frame once on CRC NAK
                                     out.writeInt(work.fileIndex)
                                     out.writeLong(work.offset)
                                     out.writeInt(work.data.size)
@@ -705,6 +736,9 @@ class JaafardropTransferEngine(
                             // End of stream marker
                             out.writeInt(-1)
                             out.flush()
+                        } finally {
+                            activeDataSockets.remove(dataSock)
+                            runCatching { dataSock.close() }
                         }
                     }
                 }
@@ -714,6 +748,7 @@ class JaafardropTransferEngine(
             }
 
             meterJob.cancel()
+            if (cancelRequested.get()) throw CancellationException("Cancelled")
 
             writer.println(
                 JSONObject().apply {
@@ -757,7 +792,7 @@ class JaafardropTransferEngine(
             )
             context?.let { TransferForegroundService.stop(it) }
             ok to if (ok) "Transfer completed" else "Receiver verification failed"
-        } catch (ce: CancellationException) {
+        } catch (_: CancellationException) {
             runCatching {
                 controlSocket?.getOutputStream()?.let {
                     PrintWriter(OutputStreamWriter(it, Charsets.UTF_8), true).println(
@@ -765,30 +800,70 @@ class JaafardropTransferEngine(
                     )
                 }
             }
-            _transferState.update { it.copy(status = TransferStatus.CANCELLED, statusMessage = "Cancelled") }
+            _transferState.update { it.copy(status = TransferStatus.CANCELLED, statusMessage = "Cancelled", errorMessage = null) }
             context?.let { TransferForegroundService.stop(it) }
             false to "Cancelled"
         } catch (e: Exception) {
-            _transferState.update {
-                it.copy(
-                    status = TransferStatus.FAILED,
-                    errorMessage = e.message ?: "Transfer failed",
-                    statusMessage = e.message ?: "Transfer failed"
-                )
+            if (cancelRequested.get() || _transferState.value.status == TransferStatus.CANCELLED) {
+                _transferState.update { it.copy(status = TransferStatus.CANCELLED, statusMessage = "Cancelled", errorMessage = null) }
+                context?.let { TransferForegroundService.stop(it) }
+                false to "Cancelled"
+            } else {
+                _transferState.update {
+                    it.copy(
+                        status = TransferStatus.FAILED,
+                        errorMessage = e.message ?: "Transfer failed",
+                        statusMessage = e.message ?: "Transfer failed"
+                    )
+                }
+                context?.let { TransferForegroundService.stop(it) }
+                false to (e.message ?: "Transfer failed")
             }
-            context?.let { TransferForegroundService.stop(it) }
-            false to (e.message ?: "Transfer failed")
         } finally {
-            runCatching { controlSocket?.close() }
+            controlSocket?.let {
+                activeControlSockets.remove(it)
+                runCatching { it.close() }
+            }
         }
     }
 
+    fun setExternalState(state: ActiveTransferState) {
+        _transferState.value = state
+    }
+
     fun cancelActiveTransfer() {
+        cancelRequested.set(true)
+        _transferState.update { prev ->
+            if (prev.status == TransferStatus.IDLE) prev
+            else prev.copy(status = TransferStatus.CANCELLED, statusMessage = "تم إلغاء النقل", errorMessage = null)
+        }
+        val ctrls = synchronized(activeControlSockets) { activeControlSockets.toList() }
+        val datas = synchronized(activeDataSockets) { activeDataSockets.toList() }
+        // Interrupt all blocking sockets immediately on IO
+        scope.launch {
+            ctrls.forEach { sock ->
+                runCatching {
+                    PrintWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8), true)
+                        .println(JSONObject().put("type", "CANCEL").toString())
+                }
+                runCatching { sock.close() }
+            }
+            datas.forEach { runCatching { it.close() } }
+        }
+        ctrls.forEach { runCatching { it.close() } }
+        datas.forEach { runCatching { it.close() } }
+
+        activeSessions.values.toList().forEach { sess ->
+            activeSessions.remove(sess.sessionId)
+            cleanupSessionOnError(sess)
+        }
         activeTransferJob?.cancel()
         activeTransferJob = null
+        context?.let { TransferForegroundService.stop(it) }
     }
 
     fun resetTransferBanner() {
+        cancelRequested.set(false)
         _transferState.value = ActiveTransferState()
     }
 

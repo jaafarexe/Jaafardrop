@@ -7,6 +7,7 @@ import android.os.Environment
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.jaafar.drop.data.DeviceFileOpener
 import com.jaafar.drop.data.FileCatalogRepository
 import com.jaafar.drop.data.PreferencesStore
 import com.jaafar.drop.data.StorageEntry
@@ -20,6 +21,8 @@ import com.jaafar.drop.model.NetworkTelemetry
 import com.jaafar.drop.model.ParsedQrPayload
 import com.jaafar.drop.model.PeerDevice
 import com.jaafar.drop.model.QrPayloadCodec
+import com.jaafar.drop.model.ReceivedFileRecord
+import com.jaafar.drop.model.SessionRole
 import com.jaafar.drop.model.ShareableFile
 import com.jaafar.drop.model.TransferDirection
 import com.jaafar.drop.model.TransferHistoryEntry
@@ -44,7 +47,9 @@ import com.jaafar.drop.network.WebShareHostProvider
 import com.jaafar.drop.network.WebShareHttpServer
 import com.jaafar.drop.network.WebShareStatus
 import com.jaafar.drop.network.WifiDirect5GhzManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +62,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -66,11 +72,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val telemetryMonitor = NetworkTelemetryMonitor(appContext)
     val wifiManager = WifiDirect5GhzManager(appContext, telemetryMonitor)
 
+    private val _sessionReceivedFiles = MutableStateFlow<List<ReceivedFileRecord>>(emptyList())
+    val sessionReceivedFiles: StateFlow<List<ReceivedFileRecord>> = _sessionReceivedFiles.asStateFlow()
+
+    private var activeBridgeTransferJob: Job? = null
+    private val wifiJoinCancelled = AtomicBoolean(false)
+
+    private fun pushReceivedFileRecord(
+        file: File,
+        mime: String,
+        mode: TransferMode,
+        peerName: String
+    ) {
+        if (!file.exists()) return
+        val record = ReceivedFileRecord(
+            id = "${file.absolutePath}_${file.lastModified()}_${UUID.randomUUID().toString().take(6)}",
+            name = file.name,
+            savedPath = file.absolutePath,
+            sizeBytes = file.length(),
+            mimeType = mime.ifBlank { FileCatalogRepository.guessMime(file.name) },
+            isApk = DeviceFileOpener.isApkFile(file.name, mime),
+            mode = mode,
+            peerName = peerName
+        )
+        _sessionReceivedFiles.update { list ->
+            (listOf(record) + list.filterNot { it.savedPath == record.savedPath }).take(50)
+        }
+    }
+
     val transferEngine = JaafardropTransferEngine(
         context = appContext,
         fileBridge = AndroidTransferFileBridge(appContext, fileRepo),
         socketConnector = { host, port -> wifiManager.createSocketConnectedTo(host, port) },
-        onHistoryRecorded = { entry -> prefs.addHistoryEntry(entry) }
+        onHistoryRecorded = { entry -> prefs.addHistoryEntry(entry) },
+        onEachFileReceived = { file, mime, senderName, _ ->
+            pushReceivedFileRecord(file, mime, TransferMode.JAAFARDROP, senderName)
+        }
     )
 
     val shareMeBridge = ShareMeBridge(appContext, wifiManager, fileRepo) { _selectedFiles.value }
@@ -79,6 +116,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         wifiManager = wifiManager,
         bandProvider = { currentBandLabel() },
         onHistoryRecorded = { entry ->
+            if (!entry.savedPath.isNullOrBlank()) {
+                pushReceivedFileRecord(
+                    file = File(entry.savedPath),
+                    mime = FileCatalogRepository.guessMime(entry.fileName),
+                    mode = TransferMode.SHAREME,
+                    peerName = entry.peerName
+                )
+            }
             viewModelScope.launch { prefs.addHistoryEntry(entry) }
         }
     )
@@ -108,6 +153,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fileRepo.createUniqueTargetFile(fileRepo.getOutputDirectory("WebShare"), fileName)
 
         override fun onUploadCompleted(file: File) {
+            pushReceivedFileRecord(
+                file = file,
+                mime = FileCatalogRepository.guessMime(file.name),
+                mode = TransferMode.WEBSHARE,
+                peerName = "WebShare"
+            )
             viewModelScope.launch {
                 prefs.addHistoryEntry(
                     TransferHistoryEntry(
@@ -140,8 +191,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val ftpServerRunning: StateFlow<Boolean> = shareMeBridge.ftpServer.running
     val ftpServerUrl: StateFlow<String> = shareMeBridge.ftpServer.ftpUrl
 
-    private val _discoveredBridgeHosts = MutableStateFlow<List<com.jaafar.drop.network.DiscoveredBridgeHost>>(emptyList())
-    val discoveredBridgeHosts: StateFlow<List<com.jaafar.drop.network.DiscoveredBridgeHost>> = _discoveredBridgeHosts.asStateFlow()
+    private val _discoveredBridgeHosts = MutableStateFlow<List<DiscoveredBridgeHost>>(emptyList())
+    val discoveredBridgeHosts: StateFlow<List<DiscoveredBridgeHost>> = _discoveredBridgeHosts.asStateFlow()
 
     private val _scanningBridges = MutableStateFlow(false)
     val scanningBridges: StateFlow<Boolean> = _scanningBridges.asStateFlow()
@@ -164,6 +215,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _activeTransferMode = MutableStateFlow(TransferMode.JAAFARDROP)
     val activeTransferMode: StateFlow<TransferMode> = _activeTransferMode.asStateFlow()
+
+    private val _sessionRole = MutableStateFlow(SessionRole.RECEIVE)
+    val sessionRole: StateFlow<SessionRole> = _sessionRole.asStateFlow()
 
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
@@ -232,8 +286,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         telemetryMonitor.refreshNow()
     }
 
-    fun openConnectSheet(mode: TransferMode = _activeTransferMode.value) {
+    fun openConnectSheet(
+        mode: TransferMode = _activeTransferMode.value,
+        role: SessionRole = _sessionRole.value
+    ) {
         _activeTransferMode.value = mode
+        _sessionRole.value = role
         _isConnectSheetOpen.value = true
         telemetryMonitor.refreshNow()
         if (mode == TransferMode.SHAREME) {
@@ -241,12 +299,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openSendSessionWithQr(autoOpenScanner: Boolean = true) {
+        if (_selectedFiles.value.isEmpty()) {
+            _activeTransferMode.value = TransferMode.JAAFARDROP
+            _sessionRole.value = SessionRole.SEND
+            _isConnectSheetOpen.value = false
+            _currentTab.value = 1
+            return
+        }
+        _activeTransferMode.value = TransferMode.JAAFARDROP
+        _sessionRole.value = SessionRole.SEND
+        _isConnectSheetOpen.value = true
+        telemetryMonitor.refreshNow()
+        if (autoOpenScanner) {
+            _showQrScanner.value = true
+        }
+    }
+
+    fun openReceiveSession5Ghz() {
+        _activeTransferMode.value = TransferMode.JAAFARDROP
+        _sessionRole.value = SessionRole.RECEIVE
+        _isConnectSheetOpen.value = true
+        startUltraFastReceiveMode()
+    }
+
+    fun clearSessionReceivedFiles() {
+        _sessionReceivedFiles.value = emptyList()
+    }
+
     fun closeConnectSheet() {
         _isConnectSheetOpen.value = false
     }
 
     fun selectModeAndOpenConnect(mode: TransferMode) {
-        openConnectSheet(mode)
+        openConnectSheet(mode, _sessionRole.value)
     }
 
     fun setActiveMode(mode: TransferMode) {
@@ -526,32 +612,87 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _showQrScanner.value = show
     }
 
+    fun cancelAllTransfers() {
+        wifiJoinCancelled.set(true)
+        activeBridgeTransferJob?.cancel()
+        activeBridgeTransferJob = null
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { shareMeBridge.ftpClient.disconnect() }
+        }
+        transferEngine.cancelActiveTransfer()
+        runCatching { wifiManager.disconnectBoundWifi() }
+    }
+
     fun handleScannedQr(rawText: String) {
         _showQrScanner.value = false
+        wifiJoinCancelled.set(false)
         when (val parsed = QrPayloadCodec.parse(rawText)) {
             is ParsedQrPayload.JaafardropSession -> {
                 _activeTransferMode.value = TransferMode.JAAFARDROP
+                _sessionRole.value = SessionRole.SEND
                 _isConnectSheetOpen.value = true
                 val actionAfterJoin = {
-                    val peer = PeerDevice(
-                        id = "qr_${parsed.hostIp}",
-                        name = parsed.deviceName,
-                        ipAddress = parsed.hostIp,
-                        port = parsed.controlPort,
-                        source = TransferMode.JAAFARDROP,
-                        bandLabel = parsed.band
-                    )
-                    wifiManager.addManualOrQrPeer(peer)
-                    if (_selectedFiles.value.isNotEmpty()) {
-                        sendSelectedToPeer(peer)
-                    } else {
-                        showMessage("Connected to ${parsed.deviceName} (${parsed.hostIp})")
+                    if (!wifiJoinCancelled.get()) {
+                        val peer = PeerDevice(
+                            id = "qr_${parsed.hostIp}",
+                            name = parsed.deviceName,
+                            ipAddress = parsed.hostIp,
+                            port = parsed.controlPort,
+                            source = TransferMode.JAAFARDROP,
+                            bandLabel = parsed.band
+                        )
+                        wifiManager.addManualOrQrPeer(peer)
+                        if (_selectedFiles.value.isNotEmpty()) {
+                            viewModelScope.launch {
+                                kotlinx.coroutines.delay(350)
+                                if (!wifiJoinCancelled.get()) {
+                                    sendSelectedToPeer(peer)
+                                }
+                            }
+                        } else {
+                            transferEngine.resetTransferBanner()
+                            showMessage("متصل بـ ${parsed.deviceName} (${parsed.hostIp})")
+                        }
                     }
                 }
-                if (parsed.ssid.isNotBlank()) {
+                val alreadyOnSameWifi = parsed.ssid.isNotBlank() &&
+                    parsed.ssid == telemetry.value.ssid &&
+                    telemetry.value.localIp != "0.0.0.0"
+
+                if (parsed.ssid.isNotBlank() && !alreadyOnSameWifi) {
+                    transferEngine.setExternalState(
+                        ActiveTransferState(
+                            status = TransferStatus.CONNECTING,
+                            direction = TransferDirection.SENDING,
+                            mode = TransferMode.JAAFARDROP,
+                            peerName = parsed.deviceName,
+                            totalFiles = _selectedFiles.value.size,
+                            totalBytes = _selectedFiles.value.sumOf { it.sizeBytes },
+                            statusMessage = if (language.value == AppLanguage.AR) "جاري الاتصال بشبكة ${parsed.ssid}..." else "Joining ${parsed.ssid}..."
+                        )
+                    )
                     wifiManager.connectToWifiWithSpecifier(parsed.ssid, parsed.passphrase) { ok, msg ->
+                        if (wifiJoinCancelled.get()) {
+                            transferEngine.setExternalState(
+                                ActiveTransferState(status = TransferStatus.CANCELLED, statusMessage = "تم إلغاء النقل")
+                            )
+                            return@connectToWifiWithSpecifier
+                        }
                         showMessage(msg)
-                        if (ok) actionAfterJoin()
+                        if (ok) {
+                            actionAfterJoin()
+                        } else {
+                            transferEngine.setExternalState(
+                                ActiveTransferState(
+                                    status = TransferStatus.FAILED,
+                                    direction = TransferDirection.SENDING,
+                                    mode = TransferMode.JAAFARDROP,
+                                    peerName = parsed.deviceName,
+                                    errorMessage = msg,
+                                    statusMessage = msg
+                                )
+                            )
+                        }
                     }
                 } else {
                     actionAfterJoin()
@@ -567,26 +708,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is ParsedQrPayload.ShareMeDirect -> {
                 _activeTransferMode.value = TransferMode.SHAREME
                 _isConnectSheetOpen.value = true
+                _bridgePrefillHost.value = "${parsed.hostIp}:${parsed.port}"
                 val connectDirect = {
-                    val peer = PeerDevice(
-                        id = "shareme_${parsed.hostIp}",
-                        name = parsed.deviceName,
-                        ipAddress = parsed.hostIp,
-                        port = parsed.port,
-                        source = TransferMode.SHAREME,
-                        bandLabel = "ShareMe :${parsed.port}"
-                    )
-                    wifiManager.addManualOrQrPeer(peer)
-                    if (_selectedFiles.value.isNotEmpty()) {
-                        sendSelectedViaShareMeDirect(parsed.hostIp, parsed.port)
-                    } else {
-                        showMessage("ShareMe ready at ${parsed.hostIp}:${parsed.port}")
+                    if (!wifiJoinCancelled.get()) {
+                        val peer = PeerDevice(
+                            id = "shareme_${parsed.hostIp}",
+                            name = parsed.deviceName,
+                            ipAddress = parsed.hostIp,
+                            port = parsed.port,
+                            source = TransferMode.SHAREME,
+                            bandLabel = "ShareMe :${parsed.port}"
+                        )
+                        wifiManager.addManualOrQrPeer(peer)
+                        if (_selectedFiles.value.isNotEmpty()) {
+                            sendSelectedViaShareMeDirect(parsed.hostIp, parsed.port)
+                        } else {
+                            transferEngine.resetTransferBanner()
+                            showMessage("ShareMe جاهز على ${parsed.hostIp}:${parsed.port}")
+                        }
                     }
                 }
                 if (parsed.ssid.isNotBlank()) {
+                    transferEngine.setExternalState(
+                        ActiveTransferState(
+                            status = TransferStatus.CONNECTING,
+                            direction = TransferDirection.SENDING,
+                            mode = TransferMode.SHAREME,
+                            peerName = parsed.deviceName,
+                            statusMessage = if (language.value == AppLanguage.AR) "جاري الاتصال بـ ${parsed.ssid}..." else "Joining ${parsed.ssid}..."
+                        )
+                    )
                     wifiManager.connectToWifiWithSpecifier(parsed.ssid, parsed.passphrase) { ok, msg ->
+                        if (wifiJoinCancelled.get()) return@connectToWifiWithSpecifier
                         showMessage(msg)
                         if (ok) connectDirect()
+                        else transferEngine.setExternalState(ActiveTransferState(status = TransferStatus.FAILED, statusMessage = msg, errorMessage = msg))
                     }
                 } else {
                     connectDirect()
@@ -598,6 +754,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _isConnectSheetOpen.value = true
                 if (!parsed.ssid.isNullOrBlank()) {
                     wifiManager.connectToWifiWithSpecifier(parsed.ssid, parsed.passphrase.orEmpty()) { ok, msg ->
+                        if (wifiJoinCancelled.get()) return@connectToWifiWithSpecifier
                         showMessage(msg)
                         if (ok) probeShareIt(parsed.url)
                     }
@@ -666,33 +823,89 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             listShareMeFtp(entry.fullPath)
             return
         }
-        viewModelScope.launch {
+        activeBridgeTransferJob?.cancel()
+        activeBridgeTransferJob = viewModelScope.launch {
             val outDir = fileRepo.getOutputDirectory("ShareMe")
             val target = fileRepo.createUniqueTargetFile(outDir, entry.name)
             _ftpStatusText.value = "Downloading ${entry.name}..."
-            val res = shareMeBridge.ftpClient.downloadFile(entry.fullPath, target, entry.sizeBytes) { bytes, speed ->
-                _ftpStatusText.value = "${entry.name}: ${FileCatalogRepository.formatSize(bytes)} (${String.format("%.1f", speed)} MB/s)"
-            }
-            res.onSuccess { saved ->
-                _ftpStatusText.value = "Saved: ${saved.name}"
-                prefs.addHistoryEntry(
-                    TransferHistoryEntry(
-                        id = UUID.randomUUID().toString(),
-                        timestampMillis = System.currentTimeMillis(),
-                        fileName = saved.name,
-                        fileCount = 1,
-                        totalBytes = saved.length(),
-                        averageSpeedMBps = 0.0,
-                        peakSpeedMBps = 0.0,
-                        direction = TransferDirection.RECEIVING,
-                        mode = TransferMode.SHAREME,
-                        peerName = "ShareMe FTP",
-                        bandUsed = currentBandLabel(),
-                        savedPath = saved.absolutePath
-                    )
+            transferEngine.setExternalState(
+                ActiveTransferState(
+                    status = TransferStatus.TRANSFERRING,
+                    direction = TransferDirection.RECEIVING,
+                    mode = TransferMode.SHAREME,
+                    peerName = "ShareMe FTP",
+                    currentFileName = entry.name,
+                    totalFiles = 1,
+                    totalBytes = entry.sizeBytes.coerceAtLeast(1L),
+                    statusMessage = "Downloading ${entry.name}..."
                 )
-            }.onFailure { err ->
-                _ftpStatusText.value = "Download failed: ${err.message}"
+            )
+            try {
+                val res = shareMeBridge.ftpClient.downloadFile(entry.fullPath, target, entry.sizeBytes) { bytes, speed ->
+                    _ftpStatusText.value = "${entry.name}: ${FileCatalogRepository.formatSize(bytes)} (${String.format("%.1f", speed)} MB/s)"
+                    transferEngine.setExternalState(
+                        ActiveTransferState(
+                            status = TransferStatus.TRANSFERRING,
+                            direction = TransferDirection.RECEIVING,
+                            mode = TransferMode.SHAREME,
+                            peerName = "ShareMe FTP",
+                            currentFileName = entry.name,
+                            totalFiles = 1,
+                            bytesTransferred = bytes,
+                            totalBytes = maxOf(entry.sizeBytes, bytes),
+                            currentSpeedMbps = speed,
+                            peakSpeedMbps = speed,
+                            statusMessage = "${entry.name} • ${String.format("%.1f", speed)} MB/s"
+                        )
+                    )
+                }
+                res.onSuccess { saved ->
+                    _ftpStatusText.value = "Saved: ${saved.name}"
+                    val mime = FileCatalogRepository.guessMime(saved.name)
+                    pushReceivedFileRecord(saved, mime, TransferMode.SHAREME, "ShareMe FTP")
+                    transferEngine.setExternalState(
+                        ActiveTransferState(
+                            status = TransferStatus.COMPLETED,
+                            direction = TransferDirection.RECEIVING,
+                            mode = TransferMode.SHAREME,
+                            peerName = "ShareMe FTP",
+                            currentFileName = saved.name,
+                            completedFiles = 1,
+                            totalFiles = 1,
+                            bytesTransferred = saved.length(),
+                            totalBytes = saved.length(),
+                            statusMessage = "Saved ${saved.name}"
+                        )
+                    )
+                    prefs.addHistoryEntry(
+                        TransferHistoryEntry(
+                            id = UUID.randomUUID().toString(),
+                            timestampMillis = System.currentTimeMillis(),
+                            fileName = saved.name,
+                            fileCount = 1,
+                            totalBytes = saved.length(),
+                            averageSpeedMBps = 0.0,
+                            peakSpeedMBps = 0.0,
+                            direction = TransferDirection.RECEIVING,
+                            mode = TransferMode.SHAREME,
+                            peerName = "ShareMe FTP",
+                            bandUsed = currentBandLabel(),
+                            savedPath = saved.absolutePath
+                        )
+                    )
+                }.onFailure { err ->
+                    target.delete()
+                    _ftpStatusText.value = "Download failed: ${err.message}"
+                    transferEngine.setExternalState(
+                        ActiveTransferState(status = TransferStatus.FAILED, mode = TransferMode.SHAREME, errorMessage = err.message, statusMessage = err.message ?: "Failed")
+                    )
+                }
+            } catch (_: CancellationException) {
+                target.delete()
+                _ftpStatusText.value = "Cancelled"
+                transferEngine.setExternalState(
+                    ActiveTransferState(status = TransferStatus.CANCELLED, mode = TransferMode.SHAREME, statusMessage = "تم إلغاء النقل")
+                )
             }
         }
     }
@@ -703,17 +916,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showMessage(if (language.value == AppLanguage.AR) "اختر ملفات أولاً" else "Select files first")
             return
         }
-        viewModelScope.launch {
-            for (f in files) {
-                val stream = fileRepo.openInputStream(f) ?: continue
-                _ftpStatusText.value = "Uploading ${f.name}..."
-                shareMeBridge.ftpClient.uploadFile(f.name, stream) { bytes, speed ->
-                    _ftpStatusText.value = "Uploading ${f.name}: ${String.format("%.1f", speed)} MB/s"
-                }.onFailure { err ->
-                    _ftpStatusText.value = "Upload error: ${err.message}"
+        activeBridgeTransferJob?.cancel()
+        activeBridgeTransferJob = viewModelScope.launch {
+            val totalAll = files.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+            try {
+                files.forEachIndexed { idx, f ->
+                    val stream = fileRepo.openInputStream(f) ?: return@forEachIndexed
+                    _ftpStatusText.value = "Uploading ${f.name}..."
+                    shareMeBridge.ftpClient.uploadFile(f.name, stream) { bytes, speed ->
+                        _ftpStatusText.value = "Uploading ${f.name}: ${String.format("%.1f", speed)} MB/s"
+                        transferEngine.setExternalState(
+                            ActiveTransferState(
+                                status = TransferStatus.TRANSFERRING,
+                                direction = TransferDirection.SENDING,
+                                mode = TransferMode.SHAREME,
+                                peerName = "ShareMe FTP",
+                                currentFileName = f.name,
+                                completedFiles = idx,
+                                totalFiles = files.size,
+                                bytesTransferred = bytes,
+                                totalBytes = maxOf(f.sizeBytes, bytes, totalAll),
+                                currentSpeedMbps = speed,
+                                statusMessage = "Uploading ${f.name}..."
+                            )
+                        )
+                    }.onFailure { err ->
+                        _ftpStatusText.value = "Upload error: ${err.message}"
+                    }
                 }
+                transferEngine.setExternalState(
+                    ActiveTransferState(
+                        status = TransferStatus.COMPLETED,
+                        direction = TransferDirection.SENDING,
+                        mode = TransferMode.SHAREME,
+                        peerName = "ShareMe FTP",
+                        completedFiles = files.size,
+                        totalFiles = files.size,
+                        bytesTransferred = totalAll,
+                        totalBytes = totalAll,
+                        statusMessage = "Uploaded ${files.size} file(s)"
+                    )
+                )
+                listShareMeFtp(_ftpCurrentPath.value)
+            } catch (_: CancellationException) {
+                _ftpStatusText.value = "Cancelled"
+                transferEngine.setExternalState(
+                    ActiveTransferState(status = TransferStatus.CANCELLED, mode = TransferMode.SHAREME, statusMessage = "تم إلغاء النقل")
+                )
             }
-            listShareMeFtp(_ftpCurrentPath.value)
         }
     }
 
@@ -752,11 +1002,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showMessage(if (language.value == AppLanguage.AR) "اختر ملفات أولاً" else "Select files first")
             return
         }
-        viewModelScope.launch {
+        activeBridgeTransferJob?.cancel()
+        activeBridgeTransferJob = viewModelScope.launch {
             telemetryMonitor.refreshNow()
             wifiManager.bindProcessToWifiNetwork(true)
-            val res = shareMeDirectEngine.sendViaDirect8181(targetIp.trim(), port, files, deviceName.value)
-            res.onSuccess { showMessage(it) }.onFailure { showMessage("ShareMe :8181 -> ${it.message}") }
+            val total = files.sumOf { it.sizeBytes }
+            transferEngine.setExternalState(
+                ActiveTransferState(
+                    status = TransferStatus.TRANSFERRING,
+                    direction = TransferDirection.SENDING,
+                    mode = TransferMode.SHAREME,
+                    peerName = "$targetIp:$port",
+                    currentFileName = files.first().name,
+                    totalFiles = files.size,
+                    totalBytes = total,
+                    statusMessage = "Sending to ShareMe ($targetIp:$port)..."
+                )
+            )
+            try {
+                val res = shareMeDirectEngine.sendViaDirect8181(targetIp.trim(), port, files, deviceName.value)
+                res.onSuccess { msg ->
+                    showMessage(msg)
+                    transferEngine.setExternalState(
+                        ActiveTransferState(
+                            status = TransferStatus.COMPLETED,
+                            direction = TransferDirection.SENDING,
+                            mode = TransferMode.SHAREME,
+                            peerName = targetIp,
+                            completedFiles = files.size,
+                            totalFiles = files.size,
+                            bytesTransferred = total,
+                            totalBytes = total,
+                            statusMessage = msg
+                        )
+                    )
+                }.onFailure { err ->
+                    showMessage("ShareMe :8181 -> ${err.message}")
+                    transferEngine.setExternalState(
+                        ActiveTransferState(status = TransferStatus.FAILED, mode = TransferMode.SHAREME, errorMessage = err.message, statusMessage = err.message ?: "Failed")
+                    )
+                }
+            } catch (_: CancellationException) {
+                transferEngine.setExternalState(
+                    ActiveTransferState(status = TransferStatus.CANCELLED, mode = TransferMode.SHAREME, statusMessage = "تم إلغاء النقل")
+                )
+            }
         }
     }
 
@@ -813,6 +1103,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun handleScannedQrSmart(raw: String) {
         setShowQrScanner(false)
+        wifiJoinCancelled.set(false)
         when (val outcome = SmartQrClassifier.classify(raw)) {
             is SmartQrOutcome.ProprietaryShareItAppQr -> {
                 _activeTransferMode.value = TransferMode.SHAREIT
@@ -831,20 +1122,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _activeTransferMode.value = TransferMode.SHAREME
                     _isConnectSheetOpen.value = true
                     _bridgePrefillHost.value = "${parsed.hostIp}:${parsed.port}"
+                    val sendAfterJoin = {
+                        if (!wifiJoinCancelled.get()) {
+                            if (_selectedFiles.value.isNotEmpty()) {
+                                sendSelectedViaShareMeDirect(parsed.hostIp, parsed.port)
+                            } else {
+                                transferEngine.resetTransferBanner()
+                                showMessage("ShareMe متصل على ${parsed.hostIp}:${parsed.port}")
+                            }
+                        }
+                    }
                     if (parsed.ssid.isNotBlank()) {
+                        transferEngine.setExternalState(
+                            ActiveTransferState(
+                                status = TransferStatus.CONNECTING,
+                                direction = TransferDirection.SENDING,
+                                mode = TransferMode.SHAREME,
+                                peerName = parsed.deviceName,
+                                statusMessage = if (language.value == AppLanguage.AR) "جاري الاتصال بـ ${parsed.ssid}..." else "Joining ${parsed.ssid}..."
+                            )
+                        )
                         wifiManager.connectToWifiWithSpecifier(parsed.ssid, parsed.passphrase) { ok, msg ->
+                            if (wifiJoinCancelled.get()) return@connectToWifiWithSpecifier
                             telemetryMonitor.refreshNow()
                             if (ok) {
-                                showMessage(
-                                    if (language.value == AppLanguage.AR) "تم الاتصال بـ ${parsed.ssid} — الهدف ${parsed.hostIp}:${parsed.port}"
-                                    else "Joined ${parsed.ssid} -> ${parsed.hostIp}:${parsed.port}"
-                                )
+                                viewModelScope.launch {
+                                    kotlinx.coroutines.delay(350)
+                                    sendAfterJoin()
+                                }
                             } else {
-                                showMessage("$msg • كلمة السر: ${parsed.passphrase}")
+                                val failMsg = "$msg • كلمة السر: ${parsed.passphrase}"
+                                showMessage(failMsg)
+                                transferEngine.setExternalState(
+                                    ActiveTransferState(status = TransferStatus.FAILED, mode = TransferMode.SHAREME, errorMessage = failMsg, statusMessage = failMsg)
+                                )
                             }
                         }
                     } else {
-                        showMessage("ShareMe -> ${parsed.hostIp}:${parsed.port}")
+                        sendAfterJoin()
                     }
                 } else {
                     handleScannedQr(raw)
@@ -873,33 +1188,86 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun downloadShareItLink(url: String, fileName: String) {
-        viewModelScope.launch {
+        activeBridgeTransferJob?.cancel()
+        activeBridgeTransferJob = viewModelScope.launch {
             wifiManager.bindProcessToWifiNetwork(true)
             _shareItStatus.value = "Downloading $fileName..."
-            val res = shareItBridge.downloadFromUrl(url, fileName) { received, total, speed ->
-                val pct = if (total > 0) " (${(received * 100 / total)}%)" else ""
-                _shareItStatus.value = "$fileName$pct • ${String.format("%.1f", speed)} MB/s"
-            }
-            res.onSuccess { saved ->
-                _shareItStatus.value = "Saved to Download/Jaafardrop/SHAREit/${saved.name}"
-                prefs.addHistoryEntry(
-                    TransferHistoryEntry(
-                        id = UUID.randomUUID().toString(),
-                        timestampMillis = System.currentTimeMillis(),
-                        fileName = saved.name,
-                        fileCount = 1,
-                        totalBytes = saved.length(),
-                        averageSpeedMBps = 0.0,
-                        peakSpeedMBps = 0.0,
-                        direction = TransferDirection.RECEIVING,
-                        mode = TransferMode.SHAREIT,
-                        peerName = "SHAREit WebShare",
-                        bandUsed = currentBandLabel(),
-                        savedPath = saved.absolutePath
-                    )
+            transferEngine.setExternalState(
+                ActiveTransferState(
+                    status = TransferStatus.TRANSFERRING,
+                    direction = TransferDirection.RECEIVING,
+                    mode = TransferMode.SHAREIT,
+                    peerName = "SHAREit WebShare",
+                    currentFileName = fileName,
+                    totalFiles = 1,
+                    statusMessage = "Downloading $fileName..."
                 )
-            }.onFailure { err ->
-                _shareItStatus.value = "Download error: ${err.message}"
+            )
+            try {
+                val res = shareItBridge.downloadFromUrl(url, fileName) { received, total, speed ->
+                    val pct = if (total > 0) " (${(received * 100 / total)}%)" else ""
+                    _shareItStatus.value = "$fileName$pct • ${String.format("%.1f", speed)} MB/s"
+                    transferEngine.setExternalState(
+                        ActiveTransferState(
+                            status = TransferStatus.TRANSFERRING,
+                            direction = TransferDirection.RECEIVING,
+                            mode = TransferMode.SHAREIT,
+                            peerName = "SHAREit WebShare",
+                            currentFileName = fileName,
+                            totalFiles = 1,
+                            bytesTransferred = received,
+                            totalBytes = maxOf(total, received),
+                            currentSpeedMbps = speed,
+                            peakSpeedMbps = speed,
+                            statusMessage = "$fileName$pct • ${String.format("%.1f", speed)} MB/s"
+                        )
+                    )
+                }
+                res.onSuccess { saved ->
+                    _shareItStatus.value = "Saved: ${saved.name}"
+                    val mime = FileCatalogRepository.guessMime(saved.name)
+                    pushReceivedFileRecord(saved, mime, TransferMode.SHAREIT, "SHAREit WebShare")
+                    transferEngine.setExternalState(
+                        ActiveTransferState(
+                            status = TransferStatus.COMPLETED,
+                            direction = TransferDirection.RECEIVING,
+                            mode = TransferMode.SHAREIT,
+                            peerName = "SHAREit WebShare",
+                            currentFileName = saved.name,
+                            completedFiles = 1,
+                            totalFiles = 1,
+                            bytesTransferred = saved.length(),
+                            totalBytes = saved.length(),
+                            statusMessage = "Saved ${saved.name}"
+                        )
+                    )
+                    prefs.addHistoryEntry(
+                        TransferHistoryEntry(
+                            id = UUID.randomUUID().toString(),
+                            timestampMillis = System.currentTimeMillis(),
+                            fileName = saved.name,
+                            fileCount = 1,
+                            totalBytes = saved.length(),
+                            averageSpeedMBps = 0.0,
+                            peakSpeedMBps = 0.0,
+                            direction = TransferDirection.RECEIVING,
+                            mode = TransferMode.SHAREIT,
+                            peerName = "SHAREit WebShare",
+                            bandUsed = currentBandLabel(),
+                            savedPath = saved.absolutePath
+                        )
+                    )
+                }.onFailure { err ->
+                    _shareItStatus.value = "Download error: ${err.message}"
+                    transferEngine.setExternalState(
+                        ActiveTransferState(status = TransferStatus.FAILED, mode = TransferMode.SHAREIT, errorMessage = err.message, statusMessage = err.message ?: "Error")
+                    )
+                }
+            } catch (_: CancellationException) {
+                _shareItStatus.value = "Cancelled"
+                transferEngine.setExternalState(
+                    ActiveTransferState(status = TransferStatus.CANCELLED, mode = TransferMode.SHAREIT, statusMessage = "تم إلغاء النقل")
+                )
             }
         }
     }

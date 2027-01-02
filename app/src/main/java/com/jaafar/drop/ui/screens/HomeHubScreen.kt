@@ -1,8 +1,20 @@
 package com.jaafar.drop.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,46 +27,47 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PhonelinkSetup
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PersonAddAlt1
+import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.WifiTethering
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jaafar.drop.data.AppStrings
 import com.jaafar.drop.model.AppLanguage
 import com.jaafar.drop.model.NetworkTelemetry
-import com.jaafar.drop.model.TransferMode
 import com.jaafar.drop.model.WifiBand
 import com.jaafar.drop.network.HotspotSessionInfo
-import com.jaafar.drop.ui.theme.AppleHeroCircleAction
-import com.jaafar.drop.ui.theme.AppleInsetDivider
-import com.jaafar.drop.ui.theme.AppleOutlinePillButton
 import com.jaafar.drop.ui.theme.LiquidGlassBadge
 import com.jaafar.drop.ui.theme.LiquidGlassCard
 import com.jaafar.drop.ui.theme.LocalGlassSettings
@@ -68,421 +81,466 @@ fun HomeHubScreen(
     hotspot: HotspotSessionInfo,
     selectedCount: Int,
     hasMissingPermissions: Boolean,
+    isVpnActive: Boolean,
     onRequestPermissions: () -> Unit,
-    onToggleLanguage: () -> Unit,
-    onOpenThemes: () -> Unit,
-    onOpenSendFiles: () -> Unit,
-    onOpenAppsExtractor: () -> Unit,
-    onStartReceive5Ghz: () -> Unit,
-    onSelectMode: (TransferMode) -> Unit,
+    onOpenVpnSettings: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenQrScanner: () -> Unit,
-    onShareAppWebQr: () -> Unit,
-    onShareAppSystem: () -> Unit
+    onStartSendFlow: () -> Unit,
+    onStartReceiveFlow: () -> Unit,
+    onConnectPc: () -> Unit,
+    onConnectIos: () -> Unit,
+    onInviteFriends: () -> Unit
 ) {
     val isArabic = language == AppLanguage.AR
     val settings = LocalGlassSettings.current
     val preset = settings.preset
     val accent = Color(settings.activeAccent)
+    val emerald = Color(0xFF34D399)
+    val cyan = Color(0xFF38BDF8)
+    val amber = Color(0xFFFFB020)
     val textPrimary = Color(preset.textPrimary)
     val textSecondary = Color(preset.textSecondary)
 
     val is5GhzLive = (hotspot.active && hotspot.frequencyMhz >= 4900) ||
         telemetry.band == WifiBand.BAND_5GHZ || telemetry.band == WifiBand.BAND_6GHZ
 
-    val liveBandSubtitle = when {
-        hotspot.active && hotspot.frequencyMhz > 0 ->
-            "${hotspot.bandLabel} • ${hotspot.frequencyMhz} MHz"
-        telemetry.frequencyMhz > 0 -> {
-            val bandName = when (telemetry.band) {
-                WifiBand.BAND_6GHZ -> "6 GHz"
-                WifiBand.BAND_5GHZ -> "5 GHz"
-                WifiBand.BAND_2_4GHZ -> "2.4 GHz"
-                WifiBand.UNKNOWN -> "Wi-Fi"
-            }
-            val spd = if (telemetry.linkSpeedMbps > 0) " • ${telemetry.linkSpeedMbps} Mbps" else ""
-            "$bandName • ${telemetry.frequencyMhz} MHz$spd"
-        }
-        else -> strings.ultraFast5GhzReady
+    val liveBandLabel = when {
+        hotspot.active && hotspot.frequencyMhz >= 4900 -> "5 GHz Live"
+        telemetry.band == WifiBand.BAND_6GHZ -> "6 GHz"
+        telemetry.band == WifiBand.BAND_5GHZ -> "5 GHz"
+        telemetry.band == WifiBand.BAND_2_4GHZ -> "2.4 GHz"
+        else -> "5 GHz Ready"
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    val liveDetail = when {
+        hotspot.active && hotspot.frequencyMhz > 0 ->
+            "${hotspot.bandLabel} • ${hotspot.frequencyMhz} MHz"
+        telemetry.linkSpeedMbps > 0 ->
+            "$liveBandLabel • ${telemetry.linkSpeedMbps} Mbps"
+        else -> deviceName
+    }
+
+    // Subtle slow breathing halo for the hero orbs (calm visionOS aura)
+    val pulse = rememberInfiniteTransition(label = "orb_aura")
+    val auraPhase by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Reverse),
+        label = "aura"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 104.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Minimalist Apple Header
-        item {
+        // Minimalist Apple Top Header (Brand + subtle 5GHz badge | History + Scan QR)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = strings.appTitle,
+                    color = textPrimary,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.7).sp
+                )
+                LiquidGlassBadge(
+                    text = if (is5GhzLive) "5 GHz" else "Turbo",
+                    color = if (is5GhzLive) emerald else accent
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiquidGlassCard(
+                    modifier = Modifier.size(40.dp),
+                    cornerRadius = 999.dp,
+                    isFloatingGlass = true,
+                    contentPadding = PaddingValues(0.dp),
+                    onClick = onOpenQrScanner
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.QrCodeScanner, null, tint = textPrimary, modifier = Modifier.size(19.dp))
+                    }
+                }
+                LiquidGlassCard(
+                    modifier = Modifier.size(40.dp),
+                    cornerRadius = 999.dp,
+                    isFloatingGlass = true,
+                    contentPadding = PaddingValues(0.dp),
+                    onClick = onOpenHistory
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.History, null, tint = accent, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+
+        // Dynamic spacing to give the hero orbs luxury breathing room (matching Screenshot 1!)
+        Spacer(modifier = Modifier.weight(0.9f))
+
+        // HERO CENTERPIECE: Two Volumetric Liquid Glass Orbs (Send | Receive)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.Top
+        ) {
+            LuxuryGlassOrb(
+                label = strings.sendFiles,
+                badge = if (selectedCount > 0) "$selectedCount" else null,
+                icon = Icons.AutoMirrored.Rounded.Send,
+                topColor = accent,
+                bottomColor = Color(0xFF4F46E5),
+                auraPhase = auraPhase,
+                textPrimary = textPrimary,
+                onClick = onStartSendFlow,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(12.dp))
+            LuxuryGlassOrb(
+                label = strings.receiveFiles,
+                badge = null,
+                icon = Icons.Rounded.Download,
+                topColor = emerald,
+                bottomColor = Color(0xFF0EA5E9),
+                auraPhase = 1f - auraPhase,
+                textPrimary = textPrimary,
+                onClick = onStartReceiveFlow,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(38.dp))
+
+        // Unified 3-Column Translucent Glass Dock Card (Connect to PC | Connect to iOS | Invite)
+        LiquidGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 28.dp,
+            isFloatingGlass = true,
+            contentPadding = PaddingValues(vertical = 22.dp, horizontal = 8.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = strings.appTitle,
-                        color = textPrimary,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(accent),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.RocketLaunch,
-                            contentDescription = "5GHz",
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    if (is5GhzLive) {
-                        LiquidGlassBadge(text = "5GHz", color = Color(0xFF34C759))
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LiquidGlassCard(
-                        modifier = Modifier.size(40.dp),
-                        cornerRadius = 999.dp,
-                        isFloatingGlass = true,
-                        contentPadding = PaddingValues(0.dp),
-                        onClick = onOpenThemes
-                    ) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Palette, null, tint = accent, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    LiquidGlassCard(
-                        modifier = Modifier.height(40.dp),
-                        cornerRadius = 999.dp,
-                        isFloatingGlass = true,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        onClick = onToggleLanguage
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.Language, null, tint = accent, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = if (isArabic) "EN" else "عربي",
-                                color = textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Permissions pill only if needed
-        if (hasMissingPermissions) {
-            item {
-                LiquidGlassCard(highlightAccent = Color(0xFFFF9F0A), contentPadding = PaddingValues(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Rounded.Security, null, tint = Color(0xFFFF9F0A), modifier = Modifier.size(20.dp))
-                            Text(
-                                text = strings.permissionsNeededTitle,
-                                color = textPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        AppleOutlinePillButton(
-                            text = strings.grantPermissions,
-                            accentColor = Color(0xFFFF9F0A),
-                            onClick = onRequestPermissions
-                        )
-                    }
-                }
-            }
-        }
-
-        // 3 Circular Hero Spheres (Send | Receive | Share App) — clean symmetry without Games
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.Top
             ) {
-                AppleHeroCircleAction(
-                    label = if (selectedCount > 0) "${strings.sendFiles} ($selectedCount)" else strings.sendFiles,
-                    icon = Icons.AutoMirrored.Rounded.Send,
-                    tintColor = accent,
-                    isProminent = true,
-                    onClick = onOpenSendFiles,
+                DockActionTile(
+                    label = strings.connectPc,
+                    icon = Icons.Rounded.Computer,
+                    tint = Color(0xFF38BDF8),
+                    textPrimary = textPrimary,
+                    onClick = onConnectPc,
                     modifier = Modifier.weight(1f)
                 )
-                AppleHeroCircleAction(
-                    label = strings.receiveFiles,
-                    icon = Icons.Rounded.Download,
-                    tintColor = accent,
-                    isProminent = true,
-                    onClick = onStartReceive5Ghz,
+                DockActionTile(
+                    label = strings.connectIos,
+                    icon = Icons.Rounded.PhoneIphone,
+                    tint = if (preset.isDark) Color(0xFFE2E8F0) else Color(0xFF334155),
+                    textPrimary = textPrimary,
+                    onClick = onConnectIos,
                     modifier = Modifier.weight(1f)
                 )
-                AppleHeroCircleAction(
-                    label = strings.shareAppButton,
-                    icon = Icons.Rounded.PhonelinkSetup,
-                    tintColor = accent,
-                    isProminent = false,
-                    onClick = onShareAppWebQr,
+                DockActionTile(
+                    label = strings.inviteFriends,
+                    icon = Icons.Rounded.PersonAddAlt1,
+                    tint = emerald,
+                    textPrimary = textPrimary,
+                    onClick = onInviteFriends,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // Section Label: "Transfer with other app:"
-        item {
-            Text(
-                text = strings.chooseTransferMode,
-                color = textSecondary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-        }
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // Apple Grouped Inset List Card (ShareMe | SHAREit | Jaafardrop 5GHz)
-        item {
-            LiquidGlassCard(
-                cornerRadius = 24.dp,
-                contentPadding = PaddingValues(vertical = 4.dp)
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    AppleGroupedConnectRow(
-                        overline = if (isArabic) "الاتصال بـ" else "Connect to",
-                        title = "ShareMe",
-                        subtitle = if (isArabic) "جسر FTP المستقر + :8181" else "Stable FTP + :8181 Bridge",
-                        icon = Icons.Rounded.SwapHoriz,
-                        iconBg = Color(0xFF0EA5E9),
-                        textPrimary = textPrimary,
-                        textSecondary = textSecondary,
-                        onClick = { onSelectMode(TransferMode.SHAREME) }
-                    )
-                    AppleInsetDivider(indentStart = 64.dp)
-                    AppleGroupedConnectRow(
-                        overline = if (isArabic) "الاتصال بـ" else "Connect to",
-                        title = "SHAREit",
-                        subtitle = if (isArabic) "عبر WebShare :2999 و QR" else "Via WebShare :2999 & QR",
-                        icon = Icons.Rounded.WifiTethering,
-                        iconBg = Color(0xFF2563EB),
-                        textPrimary = textPrimary,
-                        textSecondary = textSecondary,
-                        onClick = { onSelectMode(TransferMode.SHAREIT) }
-                    )
-                    AppleInsetDivider(indentStart = 64.dp)
-                    AppleGroupedConnectRow(
-                        overline = if (isArabic) "نقل عبر تطبيقي" else "Direct 5GHz",
-                        title = "Jaafardrop 5GHz",
-                        subtitle = if (isArabic) "رادار 5GHz + مسارات متوازية" else "5GHz Radar + Parallel TCP",
-                        icon = Icons.Rounded.Bolt,
-                        iconBg = accent,
-                        textPrimary = textPrimary,
-                        textSecondary = textSecondary,
-                        onClick = { onSelectMode(TransferMode.JAAFARDROP) }
-                    )
+        // Subtle Whisper-Quiet Status Capsule (VPN warning / Permissions / Live 5GHz Link)
+        when {
+            isVpnActive -> {
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    highlightAccent = amber,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    onClick = onOpenVpnSettings
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.VpnKey, null, tint = amber, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = if (isArabic) "VPN مفعل حالياً — اضغط لإيقافه قبل النقل" else "VPN is active — tap to turn off",
+                            color = textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiquidGlassBadge(text = strings.vpnSettings, color = amber)
+                    }
+                }
+            }
+
+            hasMissingPermissions -> {
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    highlightAccent = accent,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    onClick = onRequestPermissions
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.Security, null, tint = accent, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = strings.permissionsNeededTitle,
+                            color = textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LiquidGlassBadge(text = strings.grantPermissions, color = accent)
+                    }
+                }
+            }
+
+            else -> {
+                LiquidGlassCard(
+                    cornerRadius = 999.dp,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = if (is5GhzLive) emerald else cyan,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = liveDetail,
+                            color = textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
 
-        // Utility Card 1: Connect PC / iPhone (WebShare)
-        item {
-            AppleUtilityActionCard(
-                title = strings.modeWebShareTitle,
-                subtitle = strings.modeWebShareDesc,
-                buttonLabel = if (isArabic) "ويب" else "PC",
-                icon = Icons.Rounded.Computer,
-                iconTint = Color(0xFF007AFF),
-                textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                onClick = { onSelectMode(TransferMode.WEBSHARE) }
-            )
-        }
-
-        // Utility Card 2: Scan QR Code
-        item {
-            AppleUtilityActionCard(
-                title = strings.scanQrConnect,
-                subtitle = if (isArabic) "مسح QR للاتصال أو نقل Wi-Fi" else "Scan for connecting, browsing & Wi-Fi",
-                buttonLabel = if (isArabic) "مسح" else "Scan",
-                icon = Icons.Rounded.QrCodeScanner,
-                iconTint = Color(0xFF38BDF8),
-                textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                onClick = onOpenQrScanner
-            )
-        }
-
-        // Utility Card 3: 5GHz Ultra-Fast Speed & Band Check (replaces junk cleaner with genuine value)
-        item {
-            AppleUtilityActionCard(
-                title = strings.networkMonitor,
-                subtitle = "$deviceName • $liveBandSubtitle",
-                buttonLabel = if (is5GhzLive) "5GHz ✓" else "5GHz",
-                icon = Icons.Rounded.Speed,
-                iconTint = Color(0xFF34C759),
-                textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                onClick = onStartReceive5Ghz
-            )
-        }
-
-        // Utility Card 4: Share Installed Apps (APK) & Send Jaafardrop
-        item {
-            AppleUtilityActionCard(
-                title = if (isArabic) "مشاركة التطبيقات (APK)" else "Share Apps & APK",
-                subtitle = if (isArabic) "إرسال تطبيقاتك أو مشاركة Jaafardrop فوراً" else "Extract installed APKs or beam Jaafardrop",
-                buttonLabel = if (isArabic) "APK" else "Apps",
-                icon = Icons.Rounded.Android,
-                iconTint = Color(0xFF5E5CE6),
-                textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                onClick = onOpenAppsExtractor,
-                onLongOrSecondaryAction = onShareAppSystem
-            )
-        }
+        Spacer(modifier = Modifier.weight(1.35f))
     }
 }
 
 @Composable
-private fun AppleGroupedConnectRow(
-    overline: String,
-    title: String,
-    subtitle: String,
+private fun LuxuryGlassOrb(
+    label: String,
+    badge: String?,
     icon: ImageVector,
-    iconBg: Color,
+    topColor: Color,
+    bottomColor: Color,
+    auraPhase: Float,
     textPrimary: Color,
-    textSecondary: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    val haptic = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "orb_scale"
+    )
+
+    Column(
+        modifier = modifier
+            .scale(scale)
+            .clickable(interactionSource = interaction, indication = null) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(iconBg.copy(alpha = 0.14f)),
+            modifier = Modifier.size(118.dp),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, tint = iconBg, modifier = Modifier.size(20.dp))
+            // Outer optical glow ring
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val glowRadius = size.minDimension * (0.44f + 0.05f * auraPhase)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(
+                            topColor.copy(alpha = 0.28f + 0.12f * auraPhase),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = size.minDimension * 0.52f
+                    ),
+                    radius = size.minDimension * 0.52f
+                )
+                drawCircle(
+                    color = topColor.copy(alpha = 0.18f),
+                    radius = glowRadius,
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+            }
+
+            // Volumetric Liquid Glass Sphere
+            Box(
+                modifier = Modifier
+                    .size(88.dp)
+                    .shadow(
+                        elevation = 22.dp,
+                        shape = CircleShape,
+                        ambientColor = topColor.copy(alpha = 0.55f),
+                        spotColor = bottomColor.copy(alpha = 0.65f)
+                    )
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(topColor, bottomColor),
+                            start = Offset(0f, 0f),
+                            end = Offset(220f, 220f)
+                        )
+                    )
+                    .drawBehind {
+                        // Top crescent specular lens reflection
+                        drawCircle(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.45f),
+                                    Color.White.copy(alpha = 0.08f),
+                                    Color.Transparent
+                                ),
+                                startY = 0f,
+                                endY = size.height * 0.52f
+                            )
+                        )
+                    }
+                    .border(
+                        width = 1.3.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.80f),
+                                Color.White.copy(alpha = 0.18f)
+                            )
+                        ),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
+
+            if (badge != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 12.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF375F))
+                        .border(1.5.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = badge,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = overline,
-                color = textSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = title,
-                color = textPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = subtitle,
-                color = textSecondary,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = textSecondary.copy(alpha = 0.65f),
-            modifier = Modifier.size(20.dp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            color = textPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.2).sp,
+            textAlign = TextAlign.Center
         )
     }
 }
 
 @Composable
-private fun AppleUtilityActionCard(
-    title: String,
-    subtitle: String,
-    buttonLabel: String,
+private fun DockActionTile(
+    label: String,
     icon: ImageVector,
-    iconTint: Color,
+    tint: Color,
     textPrimary: Color,
-    textSecondary: Color,
     onClick: () -> Unit,
-    onLongOrSecondaryAction: (() -> Unit)? = null
+    modifier: Modifier = Modifier
 ) {
-    LiquidGlassCard(
-        cornerRadius = 22.dp,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        onClick = onClick
+    val haptic = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "dock_scale"
+    )
+
+    Column(
+        modifier = modifier
+            .scale(scale)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(interactionSource = interaction, indication = null) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        Box(
+            modifier = Modifier
+                .size(50.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(tint.copy(alpha = 0.14f))
+                .border(0.9.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(iconTint.copy(alpha = 0.15f))
-                    .border(0.8.dp, iconTint.copy(alpha = 0.25f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, null, tint = iconTint, modifier = Modifier.size(22.dp))
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = textPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    color = textSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(Modifier.width(4.dp))
-            AppleOutlinePillButton(
-                text = buttonLabel,
-                accentColor = iconTint,
-                onClick = onLongOrSecondaryAction ?: onClick
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(24.dp)
             )
         }
+        Text(
+            text = label,
+            color = textPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }

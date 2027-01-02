@@ -9,8 +9,6 @@ enum class AppLanguage(val code: String, val isRtl: Boolean) {
 
 enum class TransferMode(val id: String) {
     JAAFARDROP("jaafardrop"),
-    SHAREME("shareme"),
-    SHAREIT("shareit"),
     WEBSHARE("webshare")
 }
 
@@ -148,15 +146,16 @@ enum class GlassThemePreset(
 }
 
 data class GlassSettings(
-    val preset: GlassThemePreset = GlassThemePreset.APPLE_FROST_LIGHT,
+    val preset: GlassThemePreset = GlassThemePreset.APPLE_SMOKED_DARK,
     val glassOpacity: Float = 0.78f,          // Content / Glass translucency balance
     val blurIntensity: Float = 26f,           // 4f .. 40f dp
     val specularStrength: Float = 0.65f,      // 0.1f .. 1.0f
-    val cornerRadiusDp: Float = 24f,          // Concentric card radius
+    val cornerRadiusDp: Float = 26f,          // Concentric card radius
     val customAccentArgb: Long? = null,
     val animateBackdrop: Boolean = true,
     val parallelStreams: Int = 4,             // 1 .. 8 parallel TCP streams
-    val prefer5GhzBand: Boolean = true
+    val prefer5GhzBand: Boolean = true,
+    val autoBoostBrightnessOnReceive: Boolean = true
 ) {
     val activeAccent: Long get() = customAccentArgb ?: preset.defaultAccent
 }
@@ -188,11 +187,12 @@ data class NetworkTelemetry(
 )
 
 enum class FileCategory {
-    APPS,
-    PHOTOS,
     VIDEOS,
+    PHOTOS,
     AUDIO,
+    APPS,
     DOCUMENTS,
+    ZIP,
     STORAGE
 }
 
@@ -276,17 +276,14 @@ data class TransferHistoryEntry(
     val success: Boolean = true
 )
 
-data class FtpRemoteEntry(
-    val name: String,
-    val fullPath: String,
-    val isDirectory: Boolean,
-    val sizeBytes: Long,
-    val rawLine: String = ""
-)
-
 enum class SessionRole {
     SEND,
     RECEIVE
+}
+
+enum class WebClientTarget {
+    PC,
+    IOS
 }
 
 data class ReceivedFileRecord(

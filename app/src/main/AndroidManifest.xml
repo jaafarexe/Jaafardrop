@@ -12,13 +12,13 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
 
-    <!-- Optional Bluetooth / BLE beacon scan for ShareMe discovery -->
+    <!-- Optional Bluetooth permission for pre-flight readiness check -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
-    <!-- Camera for scanning QR codes (Jaafardrop, ShareMe, SHAREit, Wi-Fi) -->
+    <!-- Camera for scanning Jaafardrop & Wi-Fi QR codes -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 

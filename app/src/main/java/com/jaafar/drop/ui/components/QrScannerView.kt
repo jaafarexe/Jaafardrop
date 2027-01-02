@@ -178,9 +178,9 @@ fun QrScannerDialog(
 
                 Text(
                     text = if (isArabic) {
-                        "يمسح رموز Jaafardrop و ShareMe و SHAREit و Wi-Fi و FTP تلقائياً"
+                        "يمسح رموز Jaafardrop و Wi-Fi تلقائياً"
                     } else {
-                        "Auto-detects Jaafardrop, ShareMe, SHAREit, Wi-Fi & FTP QR codes"
+                        "Auto-detects Jaafardrop & Wi-Fi QR codes"
                     },
                     color = Color(settings.preset.textSecondary),
                     fontSize = 12.sp

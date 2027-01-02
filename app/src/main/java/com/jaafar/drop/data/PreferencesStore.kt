@@ -38,6 +38,7 @@ class PreferencesStore(private val context: Context) {
         val ANIMATE_BACKDROP = booleanPreferencesKey("animate_backdrop")
         val PARALLEL_STREAMS = intPreferencesKey("parallel_streams")
         val PREFER_5GHZ = booleanPreferencesKey("prefer_5ghz")
+        val AUTO_BOOST_BRIGHTNESS = booleanPreferencesKey("auto_boost_brightness_receive")
         val HISTORY_JSON = stringPreferencesKey("history_json")
     }
 
@@ -52,15 +53,16 @@ class PreferencesStore(private val context: Context) {
     val glassSettingsFlow: Flow<GlassSettings> = context.dataStore.data.map { prefs ->
         val customAccent = prefs[Keys.CUSTOM_ACCENT]?.takeIf { it != 0L }
         GlassSettings(
-            preset = GlassThemePreset.fromId(prefs[Keys.THEME_PRESET] ?: GlassThemePreset.APPLE_FROST_LIGHT.id),
+            preset = GlassThemePreset.fromId(prefs[Keys.THEME_PRESET] ?: GlassThemePreset.APPLE_SMOKED_DARK.id),
             glassOpacity = prefs[Keys.GLASS_OPACITY] ?: 0.78f,
             blurIntensity = prefs[Keys.BLUR_INTENSITY] ?: 26f,
             specularStrength = prefs[Keys.SPECULAR_STRENGTH] ?: 0.65f,
-            cornerRadiusDp = prefs[Keys.CORNER_RADIUS] ?: 24f,
+            cornerRadiusDp = prefs[Keys.CORNER_RADIUS] ?: 26f,
             customAccentArgb = customAccent,
             animateBackdrop = prefs[Keys.ANIMATE_BACKDROP] ?: true,
             parallelStreams = (prefs[Keys.PARALLEL_STREAMS] ?: 4).coerceIn(1, 8),
-            prefer5GhzBand = prefs[Keys.PREFER_5GHZ] ?: true
+            prefer5GhzBand = prefs[Keys.PREFER_5GHZ] ?: true,
+            autoBoostBrightnessOnReceive = prefs[Keys.AUTO_BOOST_BRIGHTNESS] ?: true
         )
     }
 
@@ -87,6 +89,7 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.ANIMATE_BACKDROP] = settings.animateBackdrop
             prefs[Keys.PARALLEL_STREAMS] = settings.parallelStreams.coerceIn(1, 8)
             prefs[Keys.PREFER_5GHZ] = settings.prefer5GhzBand
+            prefs[Keys.AUTO_BOOST_BRIGHTNESS] = settings.autoBoostBrightnessOnReceive
         }
     }
 

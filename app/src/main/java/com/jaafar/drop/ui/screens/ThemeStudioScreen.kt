@@ -309,6 +309,20 @@ fun ThemeStudioScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(strings.autoBrightnessLabel, color = textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = glassSettings.autoBoostBrightnessOnReceive,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(autoBoostBrightnessOnReceive = checked) }
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(strings.languageLabel, color = textPrimary, fontSize = 13.sp)
                         LiquidGlassButton(
                             text = if (isArabic) "العربية ⇄ English" else "English ⇄ العربية",

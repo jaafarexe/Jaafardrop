@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -49,6 +51,7 @@ fun HistoryScreen(
     strings: AppStrings,
     language: AppLanguage,
     history: List<TransferHistoryEntry>,
+    onBack: () -> Unit,
     onClearHistory: () -> Unit
 ) {
     val context = LocalContext.current
@@ -64,7 +67,7 @@ fun HistoryScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 115.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -73,9 +76,33 @@ fun HistoryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(strings.historyTitle, color = textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(strings.savedToDownloads, color = textSecondary, fontSize = 11.sp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LiquidGlassCard(
+                        modifier = Modifier.size(40.dp),
+                        cornerRadius = 999.dp,
+                        isFloatingGlass = true,
+                        contentPadding = PaddingValues(0.dp),
+                        onClick = onBack
+                    ) {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = null,
+                                tint = textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column {
+                        Text(strings.historyTitle, color = textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(strings.savedToDownloads, color = textSecondary, fontSize = 11.sp)
+                    }
                 }
                 if (history.isNotEmpty()) {
                     LiquidGlassButton(

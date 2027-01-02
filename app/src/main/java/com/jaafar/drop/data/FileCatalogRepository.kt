@@ -5,14 +5,18 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.LruCache
+import android.util.Size
 import android.webkit.MimeTypeMap
 import com.jaafar.drop.model.FileCategory
 import com.jaafar.drop.model.ShareableFile
@@ -21,6 +25,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 data class StorageEntry(
@@ -29,14 +36,44 @@ data class StorageEntry(
     val itemCount: Int = 0
 )
 
+data class CategoryCounts(
+    val videos: Int = 0,
+    val photos: Int = 0,
+    val audio: Int = 0,
+    val apps: Int = 0,
+    val documents: Int = 0,
+    val zip: Int = 0
+)
+
+data class StorageStats(
+    val usedBytes: Long = 0L,
+    val totalBytes: Long = 1L
+) {
+    val usedFraction: Float
+        get() = if (totalBytes > 0L) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+data class RecentFileGroup(
+    val id: String,
+    val folderName: String,
+    val dateLabel: String,
+    val category: FileCategory,
+    val files: List<ShareableFile>,
+    val latestTimestamp: Long
+)
+
 class FileCatalogRepository(private val context: Context) {
+
+    private val thumbCache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
 
     fun getOwnApkFile(): ShareableFile {
         val info = context.applicationInfo
         val apkFile = File(info.sourceDir)
         return ShareableFile(
             id = "self_apk",
-            name = "Jaafardrop_v1.3.apk",
+            name = "Jaafardrop_v2.0.apk",
             sizeBytes = apkFile.length(),
             mimeType = "application/vnd.android.package-archive",
             category = FileCategory.APPS,
@@ -57,6 +94,135 @@ class FileCatalogRepository(private val context: Context) {
         out
     }
 
+    suspend fun loadStorageStats(): StorageStats = withContext(Dispatchers.IO) {
+        runCatching {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val total = stat.totalBytes
+            val avail = stat.availableBytes
+            StorageStats(usedBytes = (total - avail).coerceAtLeast(0L), totalBytes = total.coerceAtLeast(1L))
+        }.getOrDefault(StorageStats())
+    }
+
+    suspend fun loadCategoryCounts(): CategoryCounts = withContext(Dispatchers.IO) {
+        val videos = countMediaStore(MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+        val photos = countMediaStore(MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+        val audio = countMediaStore(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
+        val apps = runCatching {
+            val pm = context.packageManager
+            val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledApplications(0)
+            }
+            list.count { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 || it.packageName == context.packageName }
+        }.getOrDefault(0)
+        val docs = countExtensions(DOC_EXTENSIONS)
+        val zips = countExtensions(ZIP_EXTENSIONS)
+        CategoryCounts(
+            videos = videos,
+            photos = photos,
+            audio = audio,
+            apps = apps,
+            documents = docs,
+            zip = zips
+        )
+    }
+
+    private fun countMediaStore(contentUri: Uri): Int {
+        return runCatching {
+            context.contentResolver.query(
+                contentUri,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.SIZE} > 0",
+                null,
+                null
+            )?.use { it.count } ?: 0
+        }.getOrDefault(0)
+    }
+
+    private fun countExtensions(extensions: Set<String>): Int {
+        return runCatching {
+            val uri = MediaStore.Files.getContentUri("external")
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.Files.FileColumns.DISPLAY_NAME),
+                "${MediaStore.Files.FileColumns.SIZE} > 0",
+                null,
+                null
+            )?.use { cursor ->
+                val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                if (nameCol < 0) return@use 0
+                var count = 0
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameCol) ?: continue
+                    val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    if (ext in extensions) count++
+                }
+                count
+            } ?: 0
+        }.getOrDefault(0)
+    }
+
+    suspend fun loadRecentGrouped(isArabic: Boolean, maxGroups: Int = 28): List<RecentFileGroup> =
+        withContext(Dispatchers.IO) {
+            val photos = queryMediaStore(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, FileCategory.PHOTOS, "image/*", 60)
+            val videos = queryMediaStore(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, FileCategory.VIDEOS, "video/*", 25)
+            val audio = queryMediaStore(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, FileCategory.AUDIO, "audio/*", 20)
+            val docs = queryByExtensions(DOC_EXTENSIONS, FileCategory.DOCUMENTS, 30)
+            val zips = queryByExtensions(ZIP_EXTENSIONS, FileCategory.ZIP, 20)
+            val apks = queryByExtensions(APK_EXTENSIONS, FileCategory.APPS, 20)
+
+            val allItems = (photos + videos + audio + docs + zips + apks)
+                .filter { it.sizeBytes > 0L }
+                .sortedByDescending { it.lastModified }
+
+            val groups = mutableListOf<RecentFileGroup>()
+            val imageBuckets = linkedMapOf<String, MutableList<ShareableFile>>()
+            val seenIds = mutableSetOf<String>()
+
+            for (item in allItems) {
+                if (!seenIds.add(item.id)) continue
+                val folder = extractFolderName(item)
+                val dateLabel = formatDateLabel(item.lastModified, isArabic)
+                if (item.category == FileCategory.PHOTOS) {
+                    val key = "img_${folder}_$dateLabel"
+                    val bucket = imageBuckets.getOrPut(key) { mutableListOf() }
+                    if (bucket.size < 8) {
+                        bucket.add(item)
+                    }
+                } else {
+                    groups.add(
+                        RecentFileGroup(
+                            id = "grp_${item.id}",
+                            folderName = folder,
+                            dateLabel = dateLabel,
+                            category = item.category,
+                            files = listOf(item),
+                            latestTimestamp = item.lastModified
+                        )
+                    )
+                }
+            }
+
+            imageBuckets.forEach { (key, list) ->
+                if (list.isNotEmpty()) {
+                    groups.add(
+                        RecentFileGroup(
+                            id = key,
+                            folderName = extractFolderName(list.first()),
+                            dateLabel = formatDateLabel(list.first().lastModified, isArabic),
+                            category = FileCategory.PHOTOS,
+                            files = list,
+                            latestTimestamp = list.maxOf { it.lastModified }
+                        )
+                    )
+                }
+            }
+
+            groups.sortedByDescending { it.latestTimestamp }.take(maxGroups)
+        }
+
     suspend fun loadInstalledApps(includeSystem: Boolean = false): List<ShareableFile> =
         withContext(Dispatchers.IO) {
             val pm = context.packageManager
@@ -67,7 +233,7 @@ class FileCatalogRepository(private val context: Context) {
                 pm.getInstalledApplications(0)
             }
 
-            val items = apps.mapNotNull { app ->
+            val installed = apps.mapNotNull { app ->
                 val isSystem = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                 if (isSystem && !includeSystem && app.packageName != context.packageName) return@mapNotNull null
                 val source = app.sourceDir ?: return@mapNotNull null
@@ -95,20 +261,54 @@ class FileCatalogRepository(private val context: Context) {
                     subtitle = "$label • $version",
                     lastModified = apkFile.lastModified()
                 )
-            }.sortedWith(
+            }
+
+            val downloadedApks = queryByExtensions(APK_EXTENSIONS, FileCategory.APPS, 50)
+            (downloadedApks + installed).sortedWith(
                 compareByDescending<ShareableFile> { it.packageName == context.packageName }
-                    .thenBy { it.subtitle.lowercase(Locale.ROOT) }
+                    .thenByDescending { it.lastModified }
             )
-            items
         }
 
     fun loadAppIconBitmap(packageName: String): Bitmap? {
+        val key = "pkg_$packageName"
+        thumbCache.get(key)?.let { return it }
         return try {
             val drawable = context.packageManager.getApplicationIcon(packageName)
-            drawableToBitmap(drawable)
+            val bmp = drawableToBitmap(drawable)
+            thumbCache.put(key, bmp)
+            bmp
         } catch (_: Exception) {
             null
         }
+    }
+
+    fun loadMediaThumbnail(file: ShareableFile): Bitmap? {
+        val key = "thumb_${file.id}"
+        thumbCache.get(key)?.let { return it }
+        val bmp = runCatching {
+            val uri = file.toUri()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri != null) {
+                context.contentResolver.loadThumbnail(uri, Size(240, 240), null)
+            } else if (!file.absolutePath.isNullOrBlank() && file.category == FileCategory.PHOTOS) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 360 || bounds.outHeight / sample > 360) {
+                    sample *= 2
+                }
+                BitmapFactory.decodeFile(
+                    file.absolutePath,
+                    BitmapFactory.Options().apply { inSampleSize = sample }
+                )
+            } else {
+                null
+            }
+        }.getOrNull()
+        if (bmp != null) {
+            thumbCache.put(key, bmp)
+        }
+        return bmp
     }
 
     private fun drawableToBitmap(drawable: Drawable): Bitmap {
@@ -124,7 +324,7 @@ class FileCatalogRepository(private val context: Context) {
         return bitmap
     }
 
-    suspend fun loadMedia(category: FileCategory, limit: Int = 300): List<ShareableFile> =
+    suspend fun loadMedia(category: FileCategory, limit: Int = 400): List<ShareableFile> =
         withContext(Dispatchers.IO) {
             when (category) {
                 FileCategory.APPS -> loadInstalledApps(false)
@@ -146,7 +346,8 @@ class FileCatalogRepository(private val context: Context) {
                     "audio/*",
                     limit
                 )
-                FileCategory.DOCUMENTS -> queryDocumentsAndArchives(limit)
+                FileCategory.DOCUMENTS -> queryByExtensions(DOC_EXTENSIONS, FileCategory.DOCUMENTS, limit)
+                FileCategory.ZIP -> queryByExtensions(ZIP_EXTENSIONS, FileCategory.ZIP, limit)
                 FileCategory.STORAGE -> emptyList()
             }
         }
@@ -206,7 +407,11 @@ class FileCatalogRepository(private val context: Context) {
         return list
     }
 
-    private fun queryDocumentsAndArchives(limit: Int): List<ShareableFile> {
+    private fun queryByExtensions(
+        extensions: Set<String>,
+        category: FileCategory,
+        limit: Int
+    ): List<ShareableFile> {
         val list = mutableListOf<ShareableFile>()
         val uri = MediaStore.Files.getContentUri("external")
         val projection = arrayOf(
@@ -216,10 +421,6 @@ class FileCatalogRepository(private val context: Context) {
             MediaStore.Files.FileColumns.MIME_TYPE,
             MediaStore.Files.FileColumns.DATE_MODIFIED,
             MediaStore.Files.FileColumns.DATA
-        )
-        val extensions = setOf(
-            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv",
-            "zip", "rar", "7z", "tar", "gz", "apk", "xapk", "json", "xml", "epub"
         )
         try {
             context.contentResolver.query(
@@ -248,11 +449,11 @@ class FileCatalogRepository(private val context: Context) {
                     val itemUri = ContentUris.withAppendedId(uri, id)
                     list.add(
                         ShareableFile(
-                            id = "doc_$id",
+                            id = "${category.name}_$id",
                             name = name,
                             sizeBytes = size,
                             mimeType = mime,
-                            category = FileCategory.DOCUMENTS,
+                            category = category,
                             uriString = itemUri.toString(),
                             absolutePath = path,
                             subtitle = "${ext.uppercase(Locale.ROOT)} • ${formatSize(size)}",
@@ -263,16 +464,6 @@ class FileCatalogRepository(private val context: Context) {
             }
         } catch (_: Exception) {
         }
-
-        // Also scan Download/Jaafardrop and Download/ directly if accessible
-        if (list.isEmpty()) {
-            val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            if (dl != null && dl.exists()) {
-                dl.listFiles()?.filter { it.isFile && it.length() > 0 }?.take(limit)?.forEach { f ->
-                    list.add(fileToShareable(f, FileCategory.DOCUMENTS))
-                }
-            }
-        }
         return list
     }
 
@@ -280,7 +471,7 @@ class FileCatalogRepository(private val context: Context) {
         val children = dir.listFiles() ?: return@withContext emptyList()
         children
             .filter { !it.name.startsWith(".") }
-            .sortedWith(compareByDescending<File> { it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) })
+            .sortedWith(compareByDescending<File> { it.isDirectory }.thenByDescending { it.lastModified() })
             .map { f ->
                 StorageEntry(
                     file = f,
@@ -290,7 +481,7 @@ class FileCatalogRepository(private val context: Context) {
             }
     }
 
-    fun fileToShareable(file: File, category: FileCategory = FileCategory.STORAGE): ShareableFile {
+    fun fileToShareable(file: File, category: FileCategory = inferCategory(file.name)): ShareableFile {
         return ShareableFile(
             id = "file_${file.absolutePath.hashCode()}",
             name = file.name,
@@ -328,7 +519,7 @@ class FileCatalogRepository(private val context: Context) {
             name = name,
             sizeBytes = size.coerceAtLeast(0L),
             mimeType = mime,
-            category = FileCategory.STORAGE,
+            category = inferCategory(name),
             uriString = uri.toString(),
             subtitle = if (size > 0) formatSize(size) else mime,
             lastModified = System.currentTimeMillis()
@@ -372,7 +563,51 @@ class FileCatalogRepository(private val context: Context) {
         return candidate
     }
 
+    private fun extractFolderName(item: ShareableFile): String {
+        val p = item.absolutePath ?: return when (item.category) {
+            FileCategory.PHOTOS -> "Photos"
+            FileCategory.VIDEOS -> "Videos"
+            FileCategory.AUDIO -> "Music"
+            FileCategory.APPS -> "Apps"
+            FileCategory.DOCUMENTS -> "Documents"
+            FileCategory.ZIP -> "Archives"
+            FileCategory.STORAGE -> "Device"
+        }
+        return File(p).parentFile?.name?.takeIf { it.isNotBlank() } ?: "Device"
+    }
+
+    private fun formatDateLabel(timestampMillis: Long, isArabic: Boolean): String {
+        if (timestampMillis <= 0L) return if (isArabic) "حديث" else "Recent"
+        val now = Calendar.getInstance()
+        val target = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+        val sameDay = now.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
+            now.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
+        if (sameDay) return if (isArabic) "اليوم" else "Today"
+        val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+        val isYesterday = yesterday.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
+            yesterday.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
+        if (isYesterday) return if (isArabic) "أمس" else "Yesterday"
+        return SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date(timestampMillis))
+    }
+
     companion object {
+        val DOC_EXTENSIONS = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "json", "xml", "epub")
+        val ZIP_EXTENSIONS = setOf("zip", "rar", "7z", "tar", "gz", "bz2")
+        val APK_EXTENSIONS = setOf("apk", "xapk", "apks")
+
+        fun inferCategory(fileName: String): FileCategory {
+            val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            return when {
+                ext in APK_EXTENSIONS -> FileCategory.APPS
+                ext in ZIP_EXTENSIONS -> FileCategory.ZIP
+                ext in DOC_EXTENSIONS -> FileCategory.DOCUMENTS
+                ext in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "dng") -> FileCategory.PHOTOS
+                ext in setOf("mp4", "mkv", "mov", "avi", "webm", "3gp") -> FileCategory.VIDEOS
+                ext in setOf("mp3", "m4a", "wav", "flac", "ogg", "aac") -> FileCategory.AUDIO
+                else -> FileCategory.STORAGE
+            }
+        }
+
         fun guessMime(fileName: String): String {
             val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
             if (ext == "apk") return "application/vnd.android.package-archive"

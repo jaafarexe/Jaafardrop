@@ -71,6 +71,7 @@ import com.jaafar.drop.network.HotspotSessionInfo
 import com.jaafar.drop.ui.theme.LiquidGlassBadge
 import com.jaafar.drop.ui.theme.LiquidGlassCard
 import com.jaafar.drop.ui.theme.LocalGlassSettings
+import com.jaafar.drop.ui.theme.onAccentColor
 
 @Composable
 fun HomeHubScreen(
@@ -96,11 +97,12 @@ fun HomeHubScreen(
     val settings = LocalGlassSettings.current
     val preset = settings.preset
     val accent = Color(settings.activeAccent)
-    val emerald = Color(0xFF34D399)
-    val cyan = Color(0xFF38BDF8)
-    val amber = Color(0xFFFFB020)
-    val textPrimary = Color(preset.textPrimary)
+    val secondary = Color(preset.secondaryAccent)
+    val bronzeDeep = Color(0xFF8A6222)
+    val silkIvory = Color(preset.textPrimary)
     val textSecondary = Color(preset.textSecondary)
+    val amberWarn = Color(0xFFE8A838)
+    val emerald = Color(0xFF56C99E)
 
     val is5GhzLive = (hotspot.active && hotspot.frequencyMhz >= 4900) ||
         telemetry.band == WifiBand.BAND_5GHZ || telemetry.band == WifiBand.BAND_6GHZ
@@ -121,22 +123,21 @@ fun HomeHubScreen(
         else -> deviceName
     }
 
-    // Subtle slow breathing halo for the hero orbs (calm visionOS aura)
-    val pulse = rememberInfiniteTransition(label = "orb_aura")
+    val pulse = rememberInfiniteTransition(label = "royal_orb_aura")
     val auraPhase by pulse.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Reverse),
         label = "aura"
     )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 104.dp),
+            .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 108.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Minimalist Apple Top Header (Brand + subtle 5GHz badge | History + Scan QR)
+        // Minimalist Luxury Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -148,31 +149,31 @@ fun HomeHubScreen(
             ) {
                 Text(
                     text = strings.appTitle,
-                    color = textPrimary,
-                    fontSize = 26.sp,
+                    color = silkIvory,
+                    fontSize = 27.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.7).sp
+                    letterSpacing = (-0.6).sp
                 )
                 LiquidGlassBadge(
-                    text = if (is5GhzLive) "5 GHz" else "Turbo",
-                    color = if (is5GhzLive) emerald else accent
+                    text = if (is5GhzLive) "5 GHz" else "Royal",
+                    color = accent
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LiquidGlassCard(
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(42.dp),
                     cornerRadius = 999.dp,
                     isFloatingGlass = true,
                     contentPadding = PaddingValues(0.dp),
                     onClick = onOpenQrScanner
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.QrCodeScanner, null, tint = textPrimary, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Rounded.QrCodeScanner, null, tint = silkIvory, modifier = Modifier.size(19.dp))
                     }
                 }
                 LiquidGlassCard(
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(42.dp),
                     cornerRadius = 999.dp,
                     isFloatingGlass = true,
                     contentPadding = PaddingValues(0.dp),
@@ -185,90 +186,107 @@ fun HomeHubScreen(
             }
         }
 
-        // Dynamic spacing to give the hero orbs luxury breathing room (matching Screenshot 1!)
-        Spacer(modifier = Modifier.weight(0.9f))
+        Spacer(modifier = Modifier.weight(0.95f))
 
-        // HERO CENTERPIECE: Two Volumetric Liquid Glass Orbs (Send | Receive)
+        // HERO CENTERPIECE: Sculpted Damascus Gold (Send) + Royal Obsidian Gold-Rimmed (Receive)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Top
         ) {
-            LuxuryGlassOrb(
+            DamascusHeroOrb(
                 label = strings.sendFiles,
+                subtitle = if (isArabic) "امسح QR للإرسال" else "Scan QR",
                 badge = if (selectedCount > 0) "$selectedCount" else null,
                 icon = Icons.AutoMirrored.Rounded.Send,
-                topColor = accent,
-                bottomColor = Color(0xFF4F46E5),
+                isSolidGold = true,
+                accent = accent,
+                secondary = bronzeDeep,
                 auraPhase = auraPhase,
-                textPrimary = textPrimary,
+                textPrimary = silkIvory,
+                textSecondary = textSecondary,
                 onClick = onStartSendFlow,
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(12.dp))
-            LuxuryGlassOrb(
+            DamascusHeroOrb(
                 label = strings.receiveFiles,
+                subtitle = if (isArabic) "اعرض رمز QR" else "Show QR",
                 badge = null,
                 icon = Icons.Rounded.Download,
-                topColor = emerald,
-                bottomColor = Color(0xFF0EA5E9),
+                isSolidGold = false,
+                accent = accent,
+                secondary = secondary,
                 auraPhase = 1f - auraPhase,
-                textPrimary = textPrimary,
+                textPrimary = silkIvory,
+                textSecondary = textSecondary,
                 onClick = onStartReceiveFlow,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        Spacer(modifier = Modifier.height(38.dp))
+        Spacer(modifier = Modifier.height(42.dp))
 
-        // Unified 3-Column Translucent Glass Dock Card (Connect to PC | Connect to iOS | Invite)
+        // Unified 3-Column Obsidian-Gold Smoked Glass Dock (PC | iOS | Invite)
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 28.dp,
+            cornerRadius = 30.dp,
             isFloatingGlass = true,
             contentPadding = PaddingValues(vertical = 22.dp, horizontal = 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                DockActionTile(
+                LuxuryDockTile(
                     label = strings.connectPc,
                     icon = Icons.Rounded.Computer,
-                    tint = Color(0xFF38BDF8),
-                    textPrimary = textPrimary,
+                    tint = accent,
+                    textPrimary = silkIvory,
                     onClick = onConnectPc,
                     modifier = Modifier.weight(1f)
                 )
-                DockActionTile(
+                Box(
+                    modifier = Modifier
+                        .width(0.8.dp)
+                        .height(48.dp)
+                        .background(accent.copy(alpha = 0.16f))
+                )
+                LuxuryDockTile(
                     label = strings.connectIos,
                     icon = Icons.Rounded.PhoneIphone,
-                    tint = if (preset.isDark) Color(0xFFE2E8F0) else Color(0xFF334155),
-                    textPrimary = textPrimary,
+                    tint = if (preset.isDark) Color(0xFFEEE2C8) else Color(0xFF5A4319),
+                    textPrimary = silkIvory,
                     onClick = onConnectIos,
                     modifier = Modifier.weight(1f)
                 )
-                DockActionTile(
+                Box(
+                    modifier = Modifier
+                        .width(0.8.dp)
+                        .height(48.dp)
+                        .background(accent.copy(alpha = 0.16f))
+                )
+                LuxuryDockTile(
                     label = strings.inviteFriends,
                     icon = Icons.Rounded.PersonAddAlt1,
-                    tint = emerald,
-                    textPrimary = textPrimary,
+                    tint = secondary,
+                    textPrimary = silkIvory,
                     onClick = onInviteFriends,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // Subtle Whisper-Quiet Status Capsule (VPN warning / Permissions / Live 5GHz Link)
+        // Whisper-Quiet Status Capsule (VPN warning / Permissions / Live 5GHz Link)
         when {
             isVpnActive -> {
                 LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 20.dp,
-                    highlightAccent = amber,
+                    cornerRadius = 22.dp,
+                    highlightAccent = amberWarn,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     onClick = onOpenVpnSettings
                 ) {
@@ -277,15 +295,15 @@ fun HomeHubScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.VpnKey, null, tint = amber, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.VpnKey, null, tint = amberWarn, modifier = Modifier.size(18.dp))
                         Text(
-                            text = if (isArabic) "VPN مفعل حالياً — اضغط لإيقافه قبل النقل" else "VPN is active — tap to turn off",
-                            color = textPrimary,
+                            text = if (isArabic) "VPN مفعل — اضغط لإيقافه قبل النقل" else "VPN is active — tap to disable",
+                            color = silkIvory,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
-                        LiquidGlassBadge(text = strings.vpnSettings, color = amber)
+                        LiquidGlassBadge(text = strings.vpnSettings, color = amberWarn)
                     }
                 }
             }
@@ -293,7 +311,7 @@ fun HomeHubScreen(
             hasMissingPermissions -> {
                 LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 20.dp,
+                    cornerRadius = 22.dp,
                     highlightAccent = accent,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     onClick = onRequestPermissions
@@ -306,7 +324,7 @@ fun HomeHubScreen(
                         Icon(Icons.Rounded.Security, null, tint = accent, modifier = Modifier.size(18.dp))
                         Text(
                             text = strings.permissionsNeededTitle,
-                            color = textPrimary,
+                            color = silkIvory,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
@@ -319,7 +337,7 @@ fun HomeHubScreen(
             else -> {
                 LiquidGlassCard(
                     cornerRadius = 999.dp,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp)
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -328,7 +346,7 @@ fun HomeHubScreen(
                         Icon(
                             imageVector = Icons.Rounded.Bolt,
                             contentDescription = null,
-                            tint = if (is5GhzLive) emerald else cyan,
+                            tint = if (is5GhzLive) emerald else accent,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
@@ -349,25 +367,58 @@ fun HomeHubScreen(
 }
 
 @Composable
-private fun LuxuryGlassOrb(
+private fun DamascusHeroOrb(
     label: String,
+    subtitle: String,
     badge: String?,
     icon: ImageVector,
-    topColor: Color,
-    bottomColor: Color,
+    isSolidGold: Boolean,
+    accent: Color,
+    secondary: Color,
     auraPhase: Float,
     textPrimary: Color,
+    textSecondary: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val preset = LocalGlassSettings.current.preset
     val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-        label = "orb_scale"
+        label = "luxury_orb_scale"
     )
+
+    val champagneTop = Color(
+        red = (accent.red * 0.72f + 0.28f).coerceIn(0f, 1f),
+        green = (accent.green * 0.74f + 0.24f).coerceIn(0f, 1f),
+        blue = (accent.blue * 0.75f + 0.20f).coerceIn(0f, 1f)
+    )
+    val orbBrush = if (isSolidGold) {
+        Brush.linearGradient(
+            colors = listOf(champagneTop, accent, secondary),
+            start = Offset(0f, 0f),
+            end = Offset(230f, 230f)
+        )
+    } else {
+        Brush.linearGradient(
+            colors = if (preset.isDark) {
+                listOf(Color(0xFF282013), Color(0xFF14100A), Color(0xFF0A0805))
+            } else {
+                listOf(Color(0xFFFFFCF5), Color(0xFFF3E8D0))
+            },
+            start = Offset(0f, 0f),
+            end = Offset(220f, 220f)
+        )
+    }
+    val iconTint = if (isSolidGold) onAccentColor(accent) else accent
+    val rimBrush = if (isSolidGold) {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.78f), secondary.copy(alpha = 0.45f)))
+    } else {
+        Brush.linearGradient(listOf(accent.copy(alpha = 0.92f), accent.copy(alpha = 0.30f), accent.copy(alpha = 0.72f)))
+    }
 
     Column(
         modifier = modifier
@@ -379,16 +430,16 @@ private fun LuxuryGlassOrb(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier.size(118.dp),
+            modifier = Modifier.size(126.dp),
             contentAlignment = Alignment.Center
         ) {
-            // Outer optical glow ring
+            // Double subtle Damascus halo ring
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val glowRadius = size.minDimension * (0.44f + 0.05f * auraPhase)
+                val outerR = size.minDimension * (0.45f + 0.045f * auraPhase)
                 drawCircle(
                     brush = Brush.radialGradient(
                         listOf(
-                            topColor.copy(alpha = 0.28f + 0.12f * auraPhase),
+                            accent.copy(alpha = (if (isSolidGold) 0.28f else 0.18f) + 0.08f * auraPhase),
                             Color.Transparent
                         ),
                         center = center,
@@ -397,61 +448,49 @@ private fun LuxuryGlassOrb(
                     radius = size.minDimension * 0.52f
                 )
                 drawCircle(
-                    color = topColor.copy(alpha = 0.18f),
-                    radius = glowRadius,
-                    style = Stroke(width = 1.2.dp.toPx())
+                    color = accent.copy(alpha = 0.20f),
+                    radius = outerR,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                drawCircle(
+                    color = accent.copy(alpha = 0.10f),
+                    radius = outerR + 6.dp.toPx(),
+                    style = Stroke(width = 0.7.dp.toPx())
                 )
             }
 
-            // Volumetric Liquid Glass Sphere
+            // Sculpted 3D Glass / Forged Gold Sphere
             Box(
                 modifier = Modifier
-                    .size(88.dp)
+                    .size(94.dp)
                     .shadow(
-                        elevation = 22.dp,
+                        elevation = 24.dp,
                         shape = CircleShape,
-                        ambientColor = topColor.copy(alpha = 0.55f),
-                        spotColor = bottomColor.copy(alpha = 0.65f)
+                        ambientColor = accent.copy(alpha = if (isSolidGold) 0.48f else 0.26f),
+                        spotColor = Color.Black.copy(alpha = 0.75f)
                     )
                     .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(topColor, bottomColor),
-                            start = Offset(0f, 0f),
-                            end = Offset(220f, 220f)
-                        )
-                    )
+                    .background(orbBrush)
                     .drawBehind {
-                        // Top crescent specular lens reflection
                         drawCircle(
                             brush = Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.45f),
-                                    Color.White.copy(alpha = 0.08f),
+                                    Color.White.copy(alpha = if (isSolidGold) 0.36f else 0.14f),
                                     Color.Transparent
                                 ),
                                 startY = 0f,
-                                endY = size.height * 0.52f
+                                endY = size.height * 0.48f
                             )
                         )
                     }
-                    .border(
-                        width = 1.3.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.80f),
-                                Color.White.copy(alpha = 0.18f)
-                            )
-                        ),
-                        shape = CircleShape
-                    ),
+                    .border(width = if (isSolidGold) 1.3.dp else 1.7.dp, brush = rimBrush, shape = CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = Color.White,
-                    modifier = Modifier.size(36.dp)
+                    tint = iconTint,
+                    modifier = Modifier.size(38.dp)
                 )
             }
 
@@ -462,13 +501,13 @@ private fun LuxuryGlassOrb(
                         .padding(top = 12.dp, end = 12.dp)
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFFF375F))
-                        .border(1.5.dp, Color.White, CircleShape),
+                        .background(Color(0xFF171104))
+                        .border(1.4.dp, accent, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = badge,
-                        color = Color.White,
+                        color = accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -480,16 +519,24 @@ private fun LuxuryGlassOrb(
         Text(
             text = label,
             color = textPrimary,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
             letterSpacing = (-0.2).sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = subtitle,
+            color = textSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center
         )
     }
 }
 
 @Composable
-private fun DockActionTile(
+private fun LuxuryDockTile(
     label: String,
     icon: ImageVector,
     tint: Color,
@@ -497,6 +544,7 @@ private fun DockActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val preset = LocalGlassSettings.current.preset
     val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -522,15 +570,18 @@ private fun DockActionTile(
             modifier = Modifier
                 .size(50.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(tint.copy(alpha = 0.14f))
-                .border(0.9.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(16.dp)),
+                .background(
+                    if (preset.isDark) Brush.linearGradient(listOf(tint.copy(alpha = 0.20f), Color(0xFF141009)))
+                    else Brush.linearGradient(listOf(tint.copy(alpha = 0.16f), tint.copy(alpha = 0.08f)))
+                )
+                .border(0.9.dp, tint.copy(alpha = 0.42f), RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = tint,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(23.dp)
             )
         }
         Text(

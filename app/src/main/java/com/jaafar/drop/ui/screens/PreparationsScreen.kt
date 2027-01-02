@@ -175,8 +175,8 @@ fun PreparationsScreen(
     val settings = LocalGlassSettings.current
     val preset = settings.preset
     val accent = Color(settings.activeAccent)
-    val emerald = Color(0xFF34D399)
-    val amber = Color(0xFFFFB020)
+    val emerald = Color(0xFF56C99E)
+    val amber = Color(0xFFE8A838)
     val textPrimary = Color(preset.textPrimary)
     val textSecondary = Color(preset.textSecondary)
     val isArabic = language == AppLanguage.AR
@@ -203,7 +203,7 @@ fun PreparationsScreen(
     }
 
     val coreReady = readiness.isLocationEnabled && readiness.isWifiEnabled && readiness.hasNearbyPermissions && !readiness.isVpnActive
-    val heroColor = if (role == SessionRole.SEND) accent else emerald
+    val heroColor = accent
 
     Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -610,7 +610,7 @@ private fun PrepHeroOrb(role: SessionRole, color: Color) {
             Icon(
                 imageVector = if (role == SessionRole.SEND) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Download,
                 contentDescription = null,
-                tint = Color.White,
+                tint = com.jaafar.drop.ui.theme.onAccentColor(color),
                 modifier = Modifier.size(25.dp)
             )
         }

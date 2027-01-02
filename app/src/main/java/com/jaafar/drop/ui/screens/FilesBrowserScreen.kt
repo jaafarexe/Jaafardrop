@@ -262,11 +262,11 @@ fun FilesBrowserScreen(
                     }
                 }
 
-                // 2 x 3 Jewel-Toned Liquid Glass Category Grid Card (exact Screenshot 5 structure!)
+                // 2 x 3 Cohesive Metallic-Jewel Luxury Category Grid Card
                 item {
                     LiquidGlassCard(
                         cornerRadius = 28.dp,
-                        contentPadding = PaddingValues(vertical = 18.dp, horizontal = 10.dp)
+                        contentPadding = PaddingValues(vertical = 20.dp, horizontal = 10.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             Row(modifier = Modifier.fillMaxWidth()) {
@@ -274,7 +274,8 @@ fun FilesBrowserScreen(
                                     label = strings.tabVideos,
                                     count = categoryCounts.videos,
                                     icon = Icons.Rounded.VideoLibrary,
-                                    gradient = listOf(Color(0xFFA855F7), Color(0xFF7C3AED)),
+                                    gradient = listOf(Color(0xFFE8C476), Color(0xFFA07428)),
+                                    iconTint = Color(0xFF171104),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.VIDEOS) },
@@ -284,7 +285,8 @@ fun FilesBrowserScreen(
                                     label = strings.tabPhotos,
                                     count = categoryCounts.photos,
                                     icon = Icons.Rounded.Image,
-                                    gradient = listOf(Color(0xFF34D399), Color(0xFF059669)),
+                                    gradient = listOf(Color(0xFF62D1A7), Color(0xFF1D7A58)),
+                                    iconTint = Color(0xFF061A13),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.PHOTOS) },
@@ -294,7 +296,8 @@ fun FilesBrowserScreen(
                                     label = strings.tabAudio,
                                     count = categoryCounts.audio,
                                     icon = Icons.Rounded.MusicNote,
-                                    gradient = listOf(Color(0xFFFB7185), Color(0xFFE11D48)),
+                                    gradient = listOf(Color(0xFFE8A4B3), Color(0xFFA0485C)),
+                                    iconTint = Color(0xFF21080E),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.AUDIO) },
@@ -306,7 +309,8 @@ fun FilesBrowserScreen(
                                     label = strings.tabApps,
                                     count = categoryCounts.apps,
                                     icon = Icons.Rounded.Widgets,
-                                    gradient = listOf(Color(0xFF38BDF8), Color(0xFF0284C7)),
+                                    gradient = listOf(Color(0xFFAADBE8), Color(0xFF3E788E)),
+                                    iconTint = Color(0xFF081A22),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.APPS) },
@@ -316,7 +320,8 @@ fun FilesBrowserScreen(
                                     label = strings.tabDocs,
                                     count = categoryCounts.documents,
                                     icon = Icons.Rounded.Description,
-                                    gradient = listOf(Color(0xFFFBBF24), Color(0xFFEA580C)),
+                                    gradient = listOf(Color(0xFFE5AB73), Color(0xFF9A5C28)),
+                                    iconTint = Color(0xFF1F1104),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.DOCUMENTS) },
@@ -326,7 +331,8 @@ fun FilesBrowserScreen(
                                     label = strings.tabZip,
                                     count = categoryCounts.zip,
                                     icon = Icons.Rounded.FolderZip,
-                                    gradient = listOf(Color(0xFF60A5FA), Color(0xFF2563EB)),
+                                    gradient = listOf(Color(0xFFDDD4C1), Color(0xFF8C7E66)),
+                                    iconTint = Color(0xFF17140E),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.ZIP) },
@@ -337,11 +343,11 @@ fun FilesBrowserScreen(
                     }
                 }
 
-                // Internal Storage Meter Bar Card
+                // Internal Storage Meter Bar Card (Forged Champagne Gold)
                 item {
                     val usedFrac = storageStats.usedFraction
-                    val barColor = if (usedFrac > 0.85f) listOf(Color(0xFFFF453A), Color(0xFFFF6B6B))
-                    else listOf(accent, Color(0xFF38BDF8))
+                    val barColor = if (usedFrac > 0.88f) listOf(Color(0xFFE57A8C), Color(0xFFB54355))
+                    else listOf(Color(0xFFF2D99B), accent, Color(0xFF8C6B30))
                     LiquidGlassCard(
                         cornerRadius = 24.dp,
                         contentPadding = PaddingValues(16.dp),
@@ -358,12 +364,13 @@ fun FilesBrowserScreen(
                                     .clip(CircleShape)
                                     .background(
                                         Brush.linearGradient(
-                                            listOf(Color(0xFF0A84FF).copy(alpha = 0.9f), Color(0xFF38BDF8).copy(alpha = 0.8f))
+                                            listOf(Color(0xFFE8C476).copy(alpha = 0.24f), Color(0xFF1A140B))
                                         )
-                                    ),
+                                    )
+                                    .border(1.dp, accent.copy(alpha = 0.45f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.PhoneAndroid, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                Icon(Icons.Rounded.PhoneAndroid, null, tint = accent, modifier = Modifier.size(22.dp))
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -377,7 +384,7 @@ fun FilesBrowserScreen(
                                     Icon(
                                         Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                         null,
-                                        tint = textSecondary,
+                                        tint = accent,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -386,7 +393,7 @@ fun FilesBrowserScreen(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(if (preset.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f))
+                                        .background(if (preset.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f))
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -686,6 +693,7 @@ private fun CategoryGridTile(
     count: Int,
     icon: ImageVector,
     gradient: List<Color>,
+    iconTint: Color,
     textPrimary: Color,
     textSecondary: Color,
     onClick: () -> Unit,
@@ -701,19 +709,19 @@ private fun CategoryGridTile(
     ) {
         Box(
             modifier = Modifier
-                .size(54.dp)
+                .size(56.dp)
                 .shadow(
-                    elevation = 10.dp,
-                    shape = RoundedCornerShape(17.dp),
-                    ambientColor = gradient.last().copy(alpha = 0.45f),
-                    spotColor = gradient.last().copy(alpha = 0.50f)
+                    elevation = 12.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    ambientColor = gradient.first().copy(alpha = 0.32f),
+                    spotColor = Color.Black.copy(alpha = 0.65f)
                 )
-                .clip(RoundedCornerShape(17.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(Brush.linearGradient(gradient))
-                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(17.dp)),
+                .border(1.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(27.dp))
+            Icon(icon, null, tint = iconTint, modifier = Modifier.size(27.dp))
         }
         Text(
             text = label,
@@ -759,10 +767,10 @@ private fun RecentPhotosGroupCard(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(RoundedCornerShape(9.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF34D399), Color(0xFF059669)))),
+                            .background(Brush.linearGradient(listOf(Color(0xFF62D1A7), Color(0xFF1D7A58)))),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Image, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Image, null, tint = Color(0xFF061A13), modifier = Modifier.size(16.dp))
                     }
                     Text(group.folderName, color = textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
@@ -790,7 +798,7 @@ private fun RecentPhotosGroupCard(
                             .background(Color.White.copy(alpha = 0.08f))
                             .border(
                                 width = if (selected) 2.2.dp else 0.7.dp,
-                                color = if (selected) accent else Color.White.copy(alpha = 0.16f),
+                                color = if (selected) accent else accent.copy(alpha = 0.22f),
                                 shape = RoundedCornerShape(12.dp)
                             )
                             .clickable { onOpenFile(file) }
@@ -813,13 +821,18 @@ private fun RecentPhotosGroupCard(
                                 .padding(4.dp)
                                 .size(22.dp)
                                 .clip(CircleShape)
-                                .background(if (selected) accent else Color.Black.copy(alpha = 0.45f))
+                                .background(if (selected) accent else Color.Black.copy(alpha = 0.50f))
                                 .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
                                 .clickable { onToggleFile(file) },
                             contentAlignment = Alignment.Center
                         ) {
                             if (selected) {
-                                Icon(Icons.Rounded.CheckCircle, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Icon(
+                                    Icons.Rounded.CheckCircle,
+                                    null,
+                                    tint = com.jaafar.drop.ui.theme.onAccentColor(accent),
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                     }
@@ -847,12 +860,12 @@ private fun RecentSingleFileCard(
 ) {
     val isApk = DeviceFileOpener.isApkFile(file.name, file.mimeType)
     val badgeColors = when (group.category) {
-        FileCategory.VIDEOS -> listOf(Color(0xFFA855F7), Color(0xFF7C3AED))
-        FileCategory.AUDIO -> listOf(Color(0xFFFB7185), Color(0xFFE11D48))
-        FileCategory.APPS -> listOf(Color(0xFF38BDF8), Color(0xFF0284C7))
-        FileCategory.DOCUMENTS -> listOf(Color(0xFFFBBF24), Color(0xFFEA580C))
-        FileCategory.ZIP -> listOf(Color(0xFF60A5FA), Color(0xFF2563EB))
-        else -> listOf(accent, accent)
+        FileCategory.VIDEOS -> listOf(Color(0xFFE8C476), Color(0xFFA07428))
+        FileCategory.AUDIO -> listOf(Color(0xFFE8A4B3), Color(0xFFA0485C))
+        FileCategory.APPS -> listOf(Color(0xFFAADBE8), Color(0xFF3E788E))
+        FileCategory.DOCUMENTS -> listOf(Color(0xFFE5AB73), Color(0xFF9A5C28))
+        FileCategory.ZIP -> listOf(Color(0xFFDDD4C1), Color(0xFF8C7E66))
+        else -> listOf(accent, Color(0xFF8C6B30))
     }
     val thumb by produceState<Bitmap?>(initialValue = null, key1 = file.id) {
         value = withContext(Dispatchers.IO) {
@@ -885,7 +898,7 @@ private fun RecentSingleFileCard(
                         Icon(
                             categoryIcon(group.category),
                             null,
-                            tint = Color.White,
+                            tint = Color(0xFF171104),
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -916,7 +929,7 @@ private fun RecentSingleFileCard(
                             .background(Brush.linearGradient(badgeColors)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(categoryIcon(group.category), null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        Icon(categoryIcon(group.category), null, tint = Color(0xFF171104), modifier = Modifier.size(24.dp))
                     }
                 }
 

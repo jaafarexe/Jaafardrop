@@ -844,7 +844,7 @@ private fun WebShareSection(
     onStartHotspot: () -> Unit
 ) {
     val settings = LocalGlassSettings.current
-    val cyan = Color(0xFF38BDF8)
+    val cyan = Color(settings.activeAccent)
     val textPrimary = Color(settings.preset.textPrimary)
     val textSecondary = Color(settings.preset.textSecondary)
 

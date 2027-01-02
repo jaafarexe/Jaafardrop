@@ -85,16 +85,14 @@ fun ThemeStudioScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(id = com.jaafar.drop.R.mipmap.ic_launcher),
+                        contentDescription = "Jaafardrop",
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(52.dp)
                             .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.16f))
-                            .border(1.dp, accent.copy(alpha = 0.4f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, null, tint = accent, modifier = Modifier.size(24.dp))
-                    }
+                            .border(1.2.dp, accent.copy(alpha = 0.65f), CircleShape)
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = deviceName,
@@ -108,7 +106,7 @@ fun ThemeStudioScreen(
                             fontSize = 12.sp
                         )
                     }
-                    LiquidGlassBadge(text = "5GHz", color = accent)
+                    LiquidGlassBadge(text = "5 GHz", color = accent)
                 }
             }
         }
@@ -178,7 +176,12 @@ fun ThemeStudioScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (selected) {
-                                    Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        null,
+                                        tint = com.jaafar.drop.ui.theme.onAccentColor(col),
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                         }

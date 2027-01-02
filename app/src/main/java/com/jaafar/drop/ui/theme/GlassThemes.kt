@@ -11,16 +11,28 @@ import com.jaafar.drop.model.GlassSettings
 
 val LocalGlassSettings = staticCompositionLocalOf { GlassSettings() }
 
+/**
+ * Curated metallic luxury swatches aligned directly with JaafarMusic.
+ */
 val AccentSwatches: List<Long> = listOf(
-    0xFF007AFF, // Apple System Blue
-    0xFF5E5CE6, // Apple Indigo
-    0xFF34C759, // Apple Emerald
-    0xFF0D9488, // Deep Teal
-    0xFFAF52DE, // Apple Purple
-    0xFFFF375F, // Apple Rose
-    0xFFFF9F0A, // Apple Amber
-    0xFF38BDF8  // Sky Cyan
+    0xFFE3BE72, // Damascus Champagne Gold (Signature)
+    0xFFD4A24C, // Antique Royal Gold
+    0xFFF2D99B, // Celestial Nur Pearl Gold
+    0xFFDFA065, // Oud Amber
+    0xFFE5A3B3, // Damask Rose
+    0xFF6EE0BA, // Eden Emerald
+    0xFF8FD8E8, // Obsidian Titanium Ice
+    0xFF7AB2F7  // Atlantic Sapphire
 )
+
+/**
+ * Returns crisp obsidian ink for bright metallic accents (gold/pearl/emerald)
+ * and clean ivory-white for deeper saturated accents (WCAG AA+).
+ */
+fun onAccentColor(accent: Color): Color {
+    val lum = 0.2126f * accent.red + 0.7152f * accent.green + 0.0722f * accent.blue
+    return if (lum > 0.44f) Color(0xFF171104) else Color(0xFFFAF5EA)
+}
 
 @Composable
 fun JaafardropTheme(
@@ -29,6 +41,7 @@ fun JaafardropTheme(
 ) {
     val preset = settings.preset
     val accent = Color(settings.activeAccent)
+    val onAccent = onAccentColor(accent)
     val secondary = Color(preset.secondaryAccent)
     val bg = Color(preset.bgTop)
     val textPrimary = Color(preset.textPrimary)
@@ -40,10 +53,11 @@ fun JaafardropTheme(
             secondary = secondary,
             background = bg,
             surface = Color(preset.bgMid),
-            onPrimary = Color.White,
+            onPrimary = onAccent,
             onBackground = textPrimary,
             onSurface = textPrimary,
-            onSurfaceVariant = textSecondary
+            onSurfaceVariant = textSecondary,
+            outline = Color(preset.borderHighlight).copy(alpha = 0.28f)
         )
     } else {
         lightColorScheme(
@@ -51,10 +65,11 @@ fun JaafardropTheme(
             secondary = secondary,
             background = bg,
             surface = Color(preset.bgMid),
-            onPrimary = Color.White,
+            onPrimary = onAccent,
             onBackground = textPrimary,
             onSurface = textPrimary,
-            onSurfaceVariant = textSecondary
+            onSurfaceVariant = textSecondary,
+            outline = Color(preset.borderHighlight).copy(alpha = 0.45f)
         )
     }
 

@@ -29,12 +29,12 @@ class PreferencesStore(private val context: Context) {
     private object Keys {
         val LANGUAGE = stringPreferencesKey("language")
         val DEVICE_NAME = stringPreferencesKey("device_name")
-        val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val THEME_PRESET = stringPreferencesKey("theme_preset_v21")
         val GLASS_OPACITY = floatPreferencesKey("glass_opacity")
         val BLUR_INTENSITY = floatPreferencesKey("blur_intensity")
         val SPECULAR_STRENGTH = floatPreferencesKey("specular_strength")
         val CORNER_RADIUS = floatPreferencesKey("corner_radius")
-        val CUSTOM_ACCENT = longPreferencesKey("custom_accent")
+        val CUSTOM_ACCENT = longPreferencesKey("custom_accent_v21")
         val ANIMATE_BACKDROP = booleanPreferencesKey("animate_backdrop")
         val PARALLEL_STREAMS = intPreferencesKey("parallel_streams")
         val PREFER_5GHZ = booleanPreferencesKey("prefer_5ghz")
@@ -53,10 +53,10 @@ class PreferencesStore(private val context: Context) {
     val glassSettingsFlow: Flow<GlassSettings> = context.dataStore.data.map { prefs ->
         val customAccent = prefs[Keys.CUSTOM_ACCENT]?.takeIf { it != 0L }
         GlassSettings(
-            preset = GlassThemePreset.fromId(prefs[Keys.THEME_PRESET] ?: GlassThemePreset.APPLE_SMOKED_DARK.id),
-            glassOpacity = prefs[Keys.GLASS_OPACITY] ?: 0.78f,
-            blurIntensity = prefs[Keys.BLUR_INTENSITY] ?: 26f,
-            specularStrength = prefs[Keys.SPECULAR_STRENGTH] ?: 0.65f,
+            preset = GlassThemePreset.fromId(prefs[Keys.THEME_PRESET] ?: GlassThemePreset.DAMASCUS_GOLD.id),
+            glassOpacity = prefs[Keys.GLASS_OPACITY] ?: 0.80f,
+            blurIntensity = prefs[Keys.BLUR_INTENSITY] ?: 28f,
+            specularStrength = prefs[Keys.SPECULAR_STRENGTH] ?: 0.72f,
             cornerRadiusDp = prefs[Keys.CORNER_RADIUS] ?: 26f,
             customAccentArgb = customAccent,
             animateBackdrop = prefs[Keys.ANIMATE_BACKDROP] ?: true,

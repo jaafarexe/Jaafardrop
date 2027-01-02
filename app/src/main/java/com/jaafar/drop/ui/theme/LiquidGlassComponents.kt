@@ -88,8 +88,8 @@ fun LiquidGlassBackdrop(
     val blob2 by animateColorAsState(Color(preset.blob2), tween(500), label = "b2")
     val blob3 by animateColorAsState(Color(preset.blob3), tween(500), label = "b3")
 
-    val blurDp = (settings.blurIntensity * 1.4f).coerceIn(12f, 52f).dp
-    val blobAlpha = if (preset.isDark) 0.28f else 0.45f
+    val blurDp = (settings.blurIntensity * 1.55f).coerceIn(14f, 54f).dp
+    val blobAlpha = if (preset.isDark) 0.22f else 0.42f
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(
@@ -106,36 +106,36 @@ fun LiquidGlassBackdrop(
             val w = size.width
             val h = size.height
 
-            val c1 = Offset(w * (0.20f + 0.10f * cos(phase)), h * (0.12f + 0.05f * sin(phase)))
+            val c1 = Offset(w * (0.20f + 0.08f * cos(phase)), h * (0.14f + 0.05f * sin(phase)))
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(blob1.copy(alpha = blobAlpha), Color.Transparent),
                     center = c1,
-                    radius = w * 0.65f
-                ),
-                radius = w * 0.65f,
-                center = c1
-            )
-
-            val c2 = Offset(w * (0.85f - 0.10f * sin(phase)), h * (0.45f + 0.08f * cos(phase)))
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(blob2.copy(alpha = blobAlpha * 0.9f), Color.Transparent),
-                    center = c2,
-                    radius = w * 0.60f
-                ),
-                radius = w * 0.60f,
-                center = c2
-            )
-
-            val c3 = Offset(w * (0.35f + 0.12f * sin(phase * 0.7f)), h * (0.86f - 0.06f * cos(phase)))
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(blob3.copy(alpha = blobAlpha * 0.85f), Color.Transparent),
-                    center = c3,
                     radius = w * 0.62f
                 ),
                 radius = w * 0.62f,
+                center = c1
+            )
+
+            val c2 = Offset(w * (0.84f - 0.08f * sin(phase)), h * (0.44f + 0.07f * cos(phase)))
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(blob2.copy(alpha = blobAlpha * 0.85f), Color.Transparent),
+                    center = c2,
+                    radius = w * 0.56f
+                ),
+                radius = w * 0.56f,
+                center = c2
+            )
+
+            val c3 = Offset(w * (0.38f + 0.10f * sin(phase * 0.7f)), h * (0.86f - 0.05f * cos(phase)))
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(blob3.copy(alpha = blobAlpha * 0.78f), Color.Transparent),
+                    center = c3,
+                    radius = w * 0.58f
+                ),
+                radius = w * 0.58f,
                 center = c3
             )
         }
@@ -165,40 +165,40 @@ fun LiquidGlassCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && onClick != null) 0.98f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (pressed && onClick != null) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "card_scale"
     )
 
     val normalizedOpacity = settings.glassOpacity.coerceIn(0.35f, 0.95f)
     val fillAlpha = when {
-        preset.isDark && isFloatingGlass -> (normalizedOpacity * 0.88f).coerceIn(0.55f, 0.86f)
-        preset.isDark -> (normalizedOpacity * 0.94f).coerceIn(0.62f, 0.92f)
-        isFloatingGlass -> (normalizedOpacity * 0.96f).coerceIn(0.68f, 0.92f)
-        else -> (normalizedOpacity * 1.06f).coerceIn(0.76f, 0.96f)
+        preset.isDark && isFloatingGlass -> (normalizedOpacity * 0.92f).coerceIn(0.62f, 0.92f)
+        preset.isDark -> (normalizedOpacity * 0.95f).coerceIn(0.68f, 0.94f)
+        isFloatingGlass -> (normalizedOpacity * 0.96f).coerceIn(0.70f, 0.94f)
+        else -> (normalizedOpacity * 1.04f).coerceIn(0.78f, 0.96f)
     }
 
     val specular = settings.specularStrength.coerceIn(0.15f, 1.0f)
-    val shadowAlpha = if (preset.isDark) 0.32f else 0.07f
+    val shadowAlpha = if (preset.isDark) 0.48f else 0.08f
     val borderBrush = if (highlightAccent != null) {
         Brush.linearGradient(
             listOf(
-                highlightAccent.copy(alpha = 0.65f),
-                highlightAccent.copy(alpha = 0.25f)
+                highlightAccent.copy(alpha = 0.72f),
+                highlightAccent.copy(alpha = 0.22f)
             )
         )
     } else if (preset.isDark) {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             listOf(
-                rimLight.copy(alpha = specular * 0.32f),
-                rimLight.copy(alpha = specular * 0.08f)
+                rimLight.copy(alpha = specular * (if (isFloatingGlass) 0.42f else 0.26f)),
+                rimLight.copy(alpha = specular * 0.07f)
             )
         )
     } else {
-        Brush.linearGradient(
+        Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = 0.95f),
-                Color(0xFFCBD5E1).copy(alpha = 0.45f)
+                rimLight.copy(alpha = 0.42f)
             )
         )
     }
@@ -207,7 +207,7 @@ fun LiquidGlassCard(
         modifier = modifier
             .scale(scale)
             .shadow(
-                elevation = if (isFloatingGlass) 14.dp else 6.dp,
+                elevation = if (isFloatingGlass) 16.dp else 8.dp,
                 shape = shape,
                 ambientColor = Color.Black.copy(alpha = shadowAlpha),
                 spotColor = Color.Black.copy(alpha = shadowAlpha)
@@ -217,7 +217,7 @@ fun LiquidGlassCard(
                 Brush.verticalGradient(
                     listOf(
                         baseTint.copy(alpha = fillAlpha),
-                        baseTint.copy(alpha = (fillAlpha - 0.05f).coerceAtLeast(0.45f))
+                        baseTint.copy(alpha = (fillAlpha - 0.06f).coerceAtLeast(0.50f))
                     )
                 )
             )
@@ -226,17 +226,17 @@ fun LiquidGlassCard(
                     drawRoundRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = if (preset.isDark) specular * 0.14f else 0.45f),
+                                rimLight.copy(alpha = if (preset.isDark) specular * 0.09f else 0.35f),
                                 Color.Transparent
                             ),
                             startY = 0f,
-                            endY = size.height * 0.42f
+                            endY = size.height * 0.40f
                         ),
                         cornerRadius = CornerRadius(radius.toPx(), radius.toPx())
                     )
                 }
             }
-            .border(BorderStroke(if (isFloatingGlass) 1.dp else 0.75.dp, borderBrush), shape)
+            .border(BorderStroke(if (isFloatingGlass) 1.dp else 0.8.dp, borderBrush), shape)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
@@ -429,17 +429,23 @@ fun LiquidGlassButton(
     )
 
     val shape = RoundedCornerShape(999.dp)
+    val darkerAccent = Color(
+        red = (accent.red * 0.74f).coerceIn(0f, 1f),
+        green = (accent.green * 0.72f).coerceIn(0f, 1f),
+        blue = (accent.blue * 0.66f).coerceIn(0f, 1f),
+        alpha = accent.alpha
+    )
     val bgBrush = if (isPrimary) {
-        Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.86f)))
+        Brush.linearGradient(listOf(accent, darkerAccent))
     } else {
         Brush.verticalGradient(
             listOf(
-                Color(preset.glassTint).copy(alpha = if (preset.isDark) 0.75f else 0.92f),
-                Color(preset.glassTint).copy(alpha = if (preset.isDark) 0.60f else 0.80f)
+                Color(preset.glassTint).copy(alpha = if (preset.isDark) 0.84f else 0.94f),
+                Color(preset.glassTint).copy(alpha = if (preset.isDark) 0.68f else 0.84f)
             )
         )
     }
-    val contentColor = if (isPrimary) Color.White else Color(preset.textPrimary)
+    val contentColor = if (isPrimary) onAccentColor(accent) else Color(preset.textPrimary)
 
     Row(
         modifier = modifier
@@ -449,7 +455,7 @@ fun LiquidGlassButton(
             .border(
                 width = 1.dp,
                 color = if (isPrimary) Color.White.copy(alpha = 0.35f)
-                else if (preset.isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.10f),
+                else Color(preset.borderHighlight).copy(alpha = if (preset.isDark) 0.24f else 0.25f),
                 shape = shape
             )
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
@@ -470,7 +476,7 @@ fun LiquidGlassButton(
             text = text,
             color = contentColor,
             fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -488,7 +494,7 @@ fun LiquidGlassBadge(
         modifier = modifier
             .clip(shape)
             .background(color.copy(alpha = 0.14f))
-            .border(0.8.dp, color.copy(alpha = 0.40f), shape)
+            .border(0.8.dp, color.copy(alpha = 0.42f), shape)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
@@ -508,7 +514,7 @@ data class NavTabItem(
 )
 
 /**
- * Apple iOS 26/27 Floating Liquid Glass Pill Tab Bar + Detached Companion Action Circle (QR Scan).
+ * Royal Obsidian & Damascus Gold Floating Liquid Glass Pill Tab Bar.
  */
 @Composable
 fun LiquidGlassBottomBar(
@@ -528,7 +534,7 @@ fun LiquidGlassBottomBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -546,8 +552,8 @@ fun LiquidGlassBottomBar(
                 items.forEachIndexed { idx, item ->
                     val selected = idx == selectedIndex
                     val pillBg = if (selected) {
-                        if (preset.isDark) Color.White.copy(alpha = 0.14f) else accent.copy(alpha = 0.12f)
-                    } else Color.Transparent
+                        Brush.linearGradient(listOf(accent.copy(alpha = 0.22f), accent.copy(alpha = 0.10f)))
+                    } else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
                     val shape = RoundedCornerShape(999.dp)
 
                     Column(
@@ -556,14 +562,12 @@ fun LiquidGlassBottomBar(
                             .clip(shape)
                             .background(pillBg)
                             .then(
-                                if (selected && !preset.isDark) {
-                                    Modifier.border(0.8.dp, accent.copy(alpha = 0.25f), shape)
-                                } else if (selected) {
-                                    Modifier.border(0.8.dp, Color.White.copy(alpha = 0.22f), shape)
+                                if (selected) {
+                                    Modifier.border(0.9.dp, accent.copy(alpha = 0.45f), shape)
                                 } else Modifier
                             )
                             .clickable { onSelect(idx) }
-                            .padding(vertical = 7.dp),
+                            .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
@@ -577,7 +581,7 @@ fun LiquidGlassBottomBar(
                             text = item.label,
                             color = if (selected) accent else textSecondary,
                             fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -703,7 +707,7 @@ fun LiquidRadarPulse(
         ) {
             Text(
                 text = centerLabel,
-                color = Color.White,
+                color = onAccentColor(accentColor),
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
             )

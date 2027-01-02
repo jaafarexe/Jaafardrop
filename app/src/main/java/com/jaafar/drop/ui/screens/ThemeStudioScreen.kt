@@ -47,10 +47,15 @@ import com.jaafar.drop.model.AppLanguage
 import com.jaafar.drop.model.GlassSettings
 import com.jaafar.drop.model.GlassThemePreset
 import com.jaafar.drop.ui.theme.AccentSwatches
+import com.jaafar.drop.ui.theme.DamascusGuillocheFiligree
 import com.jaafar.drop.ui.theme.LiquidGlassBadge
 import com.jaafar.drop.ui.theme.LiquidGlassButton
 import com.jaafar.drop.ui.theme.LiquidGlassCard
 import com.jaafar.drop.ui.theme.LocalGlassSettings
+import com.jaafar.drop.ui.theme.onAccentColor
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.TextStyle
 import kotlin.math.roundToInt
 
 @Composable
@@ -79,39 +84,65 @@ fun ThemeStudioScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            LiquidGlassCard(cornerRadius = 24.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(id = com.jaafar.drop.R.mipmap.ic_launcher),
-                        contentDescription = "Jaafardrop",
+            LiquidGlassCard(cornerRadius = 26.dp, isFloatingGlass = true, contentPadding = PaddingValues(18.dp)) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    DamascusGuillocheFiligree(
+                        accent = accent,
                         modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .border(1.2.dp, accent.copy(alpha = 0.65f), CircleShape)
+                            .size(136.dp)
+                            .align(Alignment.CenterStart),
+                        intensity = 0.85f,
+                        showStarRosette = true
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = deviceName,
-                            color = textPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = strings.themeStudioTitle,
-                            color = textSecondary,
-                            fontSize = 12.sp
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(CircleShape)
+                                .border(0.9.dp, accent.copy(alpha = 0.34f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(id = com.jaafar.drop.R.drawable.brand_emblem),
+                                contentDescription = "Jaafardrop",
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(CircleShape)
+                                    .border(1.4.dp, accent.copy(alpha = 0.85f), CircleShape)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "ROYAL EDITION • V2.2",
+                                color = accent.copy(alpha = 0.90f),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.4.sp,
+                                style = TextStyle(fontFeatureSettings = "tnum")
+                            )
+                            Text(
+                                text = deviceName,
+                                color = textPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = strings.themeStudioTitle,
+                                color = textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        LiquidGlassBadge(text = "5 GHz", color = accent)
                     }
-                    LiquidGlassBadge(text = "5 GHz", color = accent)
                 }
             }
         }
 
-        // 6 Liquid Glass Theme Presets
+        // 8 Luxury Liquid Glass Theme Presets
         item {
             LiquidGlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -251,6 +282,15 @@ fun ThemeStudioScreen(
                         onValueChange = { v -> onUpdateSettings { it.copy(cornerRadiusDp = v) } }
                     )
 
+                    val switchColors = SwitchDefaults.colors(
+                        checkedThumbColor = onAccentColor(accent),
+                        checkedTrackColor = accent,
+                        checkedBorderColor = accent,
+                        uncheckedThumbColor = textSecondary,
+                        uncheckedTrackColor = if (preset.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f),
+                        uncheckedBorderColor = accent.copy(alpha = 0.28f)
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -261,7 +301,8 @@ fun ThemeStudioScreen(
                             checked = glassSettings.animateBackdrop,
                             onCheckedChange = { checked ->
                                 onUpdateSettings { it.copy(animateBackdrop = checked) }
-                            }
+                            },
+                            colors = switchColors
                         )
                     }
                 }
@@ -270,6 +311,14 @@ fun ThemeStudioScreen(
 
         // Turbo 5GHz & Parallel Streams Tuning + Language + Device Name
         item {
+            val switchColors = SwitchDefaults.colors(
+                checkedThumbColor = onAccentColor(accent),
+                checkedTrackColor = accent,
+                checkedBorderColor = accent,
+                uncheckedThumbColor = textSecondary,
+                uncheckedTrackColor = if (preset.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f),
+                uncheckedBorderColor = accent.copy(alpha = 0.28f)
+            )
             LiquidGlassCard {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
@@ -285,7 +334,7 @@ fun ThemeStudioScreen(
                         value = glassSettings.parallelStreams.toFloat(),
                         range = 1f..8f,
                         steps = 6,
-                        accent = Color(0xFF34D399),
+                        accent = Color(0xFF56C99E),
                         textPrimary = textPrimary,
                         textSecondary = textSecondary,
                         onValueChange = { v ->
@@ -303,7 +352,8 @@ fun ThemeStudioScreen(
                             checked = glassSettings.prefer5GhzBand,
                             onCheckedChange = { checked ->
                                 onUpdateSettings { it.copy(prefer5GhzBand = checked) }
-                            }
+                            },
+                            colors = switchColors
                         )
                     }
 
@@ -317,7 +367,8 @@ fun ThemeStudioScreen(
                             checked = glassSettings.autoBoostBrightnessOnReceive,
                             onCheckedChange = { checked ->
                                 onUpdateSettings { it.copy(autoBoostBrightnessOnReceive = checked) }
-                            }
+                            },
+                            colors = switchColors
                         )
                     }
 
@@ -367,13 +418,25 @@ private fun ThemePresetTile(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(18.dp)
+    val accent = Color(preset.defaultAccent)
+    val borderBrush = if (selected) {
+        Brush.linearGradient(
+            colors = listOf(accent, accent.copy(alpha = 0.25f), accent.copy(alpha = 0.78f)),
+            start = Offset.Zero,
+            end = Offset(240f, 160f)
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))
+        )
+    }
     Box(
         modifier = modifier
             .clip(shape)
             .background(Brush.linearGradient(listOf(Color(preset.bgTop), Color(preset.bgMid))))
             .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) Color(preset.defaultAccent) else Color.White.copy(alpha = 0.25f),
+                width = if (selected) 1.6.dp else 0.9.dp,
+                brush = borderBrush,
                 shape = shape
             )
             .clickable(onClick = onClick)
@@ -388,10 +451,10 @@ private fun ThemePresetTile(
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.size(14.dp).clip(CircleShape).background(Color(preset.blob1)))
                     Box(Modifier.size(14.dp).clip(CircleShape).background(Color(preset.blob2)))
-                    Box(Modifier.size(14.dp).clip(CircleShape).background(Color(preset.defaultAccent)))
+                    Box(Modifier.size(14.dp).clip(CircleShape).background(accent))
                 }
                 if (selected) {
-                    LiquidGlassBadge(text = "✓", color = Color(preset.defaultAccent))
+                    LiquidGlassBadge(text = "✓", color = accent)
                 }
             }
             Text(
@@ -423,7 +486,13 @@ private fun GlassSliderRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(label, color = textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Text(valueText, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = valueText,
+                color = accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                style = TextStyle(fontFeatureSettings = "tnum")
+            )
         }
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),

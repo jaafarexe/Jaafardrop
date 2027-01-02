@@ -71,10 +71,15 @@ import com.jaafar.drop.model.SessionRole
 import com.jaafar.drop.network.SystemReadinessHelper
 import com.jaafar.drop.network.SystemReadinessState
 import com.jaafar.drop.ui.theme.AppleInsetDivider
+import com.jaafar.drop.ui.theme.BespokeReceiveIcon
+import com.jaafar.drop.ui.theme.BespokeSendIcon
+import com.jaafar.drop.ui.theme.DamascusGuillocheFiligree
 import com.jaafar.drop.ui.theme.LiquidGlassBadge
 import com.jaafar.drop.ui.theme.LiquidGlassButton
 import com.jaafar.drop.ui.theme.LiquidGlassCard
 import com.jaafar.drop.ui.theme.LocalGlassSettings
+import com.jaafar.drop.ui.theme.LuxuryBronzeIconBadge
+import com.jaafar.drop.ui.theme.onAccentColor
 import kotlinx.coroutines.delay
 
 @Composable
@@ -435,7 +440,10 @@ fun PreparationsScreen(
                             Switch(
                                 checked = autoBoostBrightness,
                                 onCheckedChange = onToggleAutoBrightness,
-                                colors = SwitchDefaults.colors(checkedTrackColor = emerald)
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = emerald,
+                                    checkedThumbColor = onAccentColor(emerald)
+                                )
                             )
                         }
                     }
@@ -500,7 +508,7 @@ private fun PrepChecklistRow(
     val settings = LocalGlassSettings.current
     val textPrimary = Color(settings.preset.textPrimary)
     val textSecondary = Color(settings.preset.textSecondary)
-    val emerald = Color(0xFF34D399)
+    val emerald = Color(0xFF56C99E)
 
     Row(
         modifier = Modifier
@@ -543,8 +551,8 @@ private fun PrepChecklistRow(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(iconColor.copy(alpha = 0.16f))
-                    .border(1.dp, iconColor.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                    .background(iconColor.copy(alpha = 0.14f))
+                    .border(0.95.dp, iconColor.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
                     .clickable(onClick = onAction)
                     .padding(horizontal = 14.dp, vertical = 7.dp)
             ) {
@@ -561,58 +569,58 @@ private fun PrepChecklistRow(
 
 @Composable
 private fun PrepIconBadge(icon: ImageVector, color: Color) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(color.copy(alpha = 0.16f))
-            .border(0.8.dp, color.copy(alpha = 0.35f), RoundedCornerShape(13.dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(21.dp))
+    LuxuryBronzeIconBadge(accent = color, size = 42.dp, cornerRadius = 14.dp) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
     }
 }
 
 @Composable
 private fun PrepHeroOrb(role: SessionRole, color: Color) {
     Box(
-        modifier = Modifier.size(78.dp),
+        modifier = Modifier.size(90.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                color = color.copy(alpha = 0.14f),
-                radius = size.minDimension * 0.49f,
-                style = Stroke(width = 1.4.dp.toPx())
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(color.copy(alpha = 0.35f), Color.Transparent),
-                    center = Offset(size.width * 0.5f, size.height * 0.5f),
-                    radius = size.minDimension * 0.48f
-                ),
-                radius = size.minDimension * 0.48f
-            )
-        }
+        DamascusGuillocheFiligree(
+            accent = color,
+            modifier = Modifier.fillMaxSize(),
+            intensity = 1.1f,
+            showStarRosette = false
+        )
         Box(
             modifier = Modifier
-                .size(54.dp)
-                .shadow(14.dp, CircleShape, ambientColor = color.copy(alpha = 0.45f), spotColor = color.copy(alpha = 0.55f))
+                .size(56.dp)
+                .shadow(16.dp, CircleShape, ambientColor = color.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.72f))
                 .clip(CircleShape)
                 .background(
-                    Brush.linearGradient(
-                        listOf(color.copy(alpha = 0.95f), color.copy(alpha = 0.65f))
-                    )
+                    if (role == SessionRole.SEND) {
+                        Brush.linearGradient(listOf(color.copy(alpha = 0.98f), color.copy(alpha = 0.68f)))
+                    } else {
+                        Brush.linearGradient(listOf(Color(0xFF282013), Color(0xFF120E08)))
+                    }
                 )
-                .border(1.2.dp, Color.White.copy(alpha = 0.65f), CircleShape),
+                .border(
+                    width = 1.3.dp,
+                    brush = Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.72f), color.copy(alpha = 0.35f), color.copy(alpha = 0.75f))
+                    ),
+                    shape = CircleShape
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = if (role == SessionRole.SEND) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Download,
-                contentDescription = null,
-                tint = com.jaafar.drop.ui.theme.onAccentColor(color),
-                modifier = Modifier.size(25.dp)
-            )
+            if (role == SessionRole.SEND) {
+                val ink = onAccentColor(color)
+                BespokeSendIcon(
+                    tintTop = ink,
+                    tintShadow = Color(
+                        red = (ink.red * 0.7f + color.red * 0.22f).coerceIn(0f, 1f),
+                        green = (ink.green * 0.7f + color.green * 0.22f).coerceIn(0f, 1f),
+                        blue = (ink.blue * 0.7f + color.blue * 0.22f).coerceIn(0f, 1f)
+                    ),
+                    modifier = Modifier.size(27.dp)
+                )
+            } else {
+                BespokeReceiveIcon(accent = color, modifier = Modifier.size(27.dp))
+            }
         }
     }
 }

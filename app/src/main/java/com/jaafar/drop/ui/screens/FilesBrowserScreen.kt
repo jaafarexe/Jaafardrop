@@ -84,10 +84,13 @@ import com.jaafar.drop.data.StorageStats
 import com.jaafar.drop.model.AppLanguage
 import com.jaafar.drop.model.FileCategory
 import com.jaafar.drop.model.ShareableFile
+import com.jaafar.drop.ui.theme.BespokeHistoryDialIcon
 import com.jaafar.drop.ui.theme.LiquidGlassBadge
 import com.jaafar.drop.ui.theme.LiquidGlassButton
 import com.jaafar.drop.ui.theme.LiquidGlassCard
 import com.jaafar.drop.ui.theme.LocalGlassSettings
+import com.jaafar.drop.ui.theme.LuxuryBronzeIconBadge
+import androidx.compose.ui.text.TextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -179,26 +182,35 @@ fun FilesBrowserScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (isOverview) {
-            // ---- SCREENSHOT 5 LAYOUT: Luxury Liquid Glass Files Overview ----
+            // ---- Luxury Liquid Glass Files Overview ----
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = if (selectedFiles.isNotEmpty()) 170.dp else 112.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Header: "Files" + History clock + "+" picker
+                // Header: Eyebrow + "Files" + "+" picker + bespoke History dial
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = strings.navFiles,
-                            color = textPrimary,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "MEDIA • VAULT",
+                                color = accent.copy(alpha = 0.85f),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.6.sp
+                            )
+                            Text(
+                                text = strings.navFiles,
+                                color = textPrimary,
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.5).sp
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LiquidGlassCard(
                                 modifier = Modifier.size(40.dp),
@@ -219,7 +231,7 @@ fun FilesBrowserScreen(
                                 onClick = onOpenHistory
                             ) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.History, null, tint = accent, modifier = Modifier.size(20.dp))
+                                    BespokeHistoryDialIcon(accent = accent, modifier = Modifier.size(20.dp))
                                 }
                             }
                         }
@@ -262,11 +274,12 @@ fun FilesBrowserScreen(
                     }
                 }
 
-                // 2 x 3 Cohesive Metallic-Jewel Luxury Category Grid Card
+                // 2 x 3 Dark-Bronze Jeweler Badge Category Grid Card
                 item {
                     LiquidGlassCard(
                         cornerRadius = 28.dp,
-                        contentPadding = PaddingValues(vertical = 20.dp, horizontal = 10.dp)
+                        isFloatingGlass = true,
+                        contentPadding = PaddingValues(vertical = 22.dp, horizontal = 10.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             Row(modifier = Modifier.fillMaxWidth()) {
@@ -274,8 +287,7 @@ fun FilesBrowserScreen(
                                     label = strings.tabVideos,
                                     count = categoryCounts.videos,
                                     icon = Icons.Rounded.VideoLibrary,
-                                    gradient = listOf(Color(0xFFE8C476), Color(0xFFA07428)),
-                                    iconTint = Color(0xFF171104),
+                                    metalTint = Color(0xFFE8C476),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.VIDEOS) },
@@ -285,8 +297,7 @@ fun FilesBrowserScreen(
                                     label = strings.tabPhotos,
                                     count = categoryCounts.photos,
                                     icon = Icons.Rounded.Image,
-                                    gradient = listOf(Color(0xFF62D1A7), Color(0xFF1D7A58)),
-                                    iconTint = Color(0xFF061A13),
+                                    metalTint = Color(0xFF62D1A7),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.PHOTOS) },
@@ -296,8 +307,7 @@ fun FilesBrowserScreen(
                                     label = strings.tabAudio,
                                     count = categoryCounts.audio,
                                     icon = Icons.Rounded.MusicNote,
-                                    gradient = listOf(Color(0xFFE8A4B3), Color(0xFFA0485C)),
-                                    iconTint = Color(0xFF21080E),
+                                    metalTint = Color(0xFFE5A3B3),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.AUDIO) },
@@ -309,8 +319,7 @@ fun FilesBrowserScreen(
                                     label = strings.tabApps,
                                     count = categoryCounts.apps,
                                     icon = Icons.Rounded.Widgets,
-                                    gradient = listOf(Color(0xFFAADBE8), Color(0xFF3E788E)),
-                                    iconTint = Color(0xFF081A22),
+                                    metalTint = Color(0xFF9FD4E4),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.APPS) },
@@ -320,8 +329,7 @@ fun FilesBrowserScreen(
                                     label = strings.tabDocs,
                                     count = categoryCounts.documents,
                                     icon = Icons.Rounded.Description,
-                                    gradient = listOf(Color(0xFFE5AB73), Color(0xFF9A5C28)),
-                                    iconTint = Color(0xFF1F1104),
+                                    metalTint = Color(0xFFE3AA70),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.DOCUMENTS) },
@@ -331,8 +339,7 @@ fun FilesBrowserScreen(
                                     label = strings.tabZip,
                                     count = categoryCounts.zip,
                                     icon = Icons.Rounded.FolderZip,
-                                    gradient = listOf(Color(0xFFDDD4C1), Color(0xFF8C7E66)),
-                                    iconTint = Color(0xFF17140E),
+                                    metalTint = Color(0xFFDDD4C1),
                                     textPrimary = textPrimary,
                                     textSecondary = textSecondary,
                                     onClick = { onOpenCategory(FileCategory.ZIP) },
@@ -358,17 +365,10 @@ fun FilesBrowserScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(Color(0xFFE8C476).copy(alpha = 0.24f), Color(0xFF1A140B))
-                                        )
-                                    )
-                                    .border(1.dp, accent.copy(alpha = 0.45f), CircleShape),
-                                contentAlignment = Alignment.Center
+                            LuxuryBronzeIconBadge(
+                                accent = accent,
+                                size = 48.dp,
+                                cornerRadius = 15.dp
                             ) {
                                 Icon(Icons.Rounded.PhoneAndroid, null, tint = accent, modifier = Modifier.size(22.dp))
                             }
@@ -406,23 +406,41 @@ fun FilesBrowserScreen(
                                 Text(
                                     text = "${FileCatalogRepository.formatSize(storageStats.usedBytes)} / ${FileCatalogRepository.formatSize(storageStats.totalBytes)}",
                                     color = textSecondary,
-                                    fontSize = 12.sp
+                                    fontSize = 12.sp,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
                                 )
                             }
                         }
                     }
                 }
 
-                // RECENT FILES section header
+                // RECENT FILES gold micro-eyebrow section header with fading rule
                 item {
-                    Text(
-                        text = strings.recentFiles,
-                        color = textSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = strings.recentFiles,
+                            color = accent.copy(alpha = 0.88f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.5.sp
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(0.8.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(accent.copy(alpha = 0.35f), Color.Transparent)
+                                    )
+                                )
+                        )
+                    }
                 }
 
                 if (loading && recentGroups.isEmpty()) {
@@ -665,7 +683,8 @@ fun FilesBrowserScreen(
                             text = FileCatalogRepository.formatSize(total),
                             color = accent,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(fontFeatureSettings = "tnum")
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -692,8 +711,7 @@ private fun CategoryGridTile(
     label: String,
     count: Int,
     icon: ImageVector,
-    gradient: List<Color>,
-    iconTint: Color,
+    metalTint: Color,
     textPrimary: Color,
     textSecondary: Color,
     onClick: () -> Unit,
@@ -707,21 +725,12 @@ private fun CategoryGridTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .shadow(
-                    elevation = 12.dp,
-                    shape = RoundedCornerShape(18.dp),
-                    ambientColor = gradient.first().copy(alpha = 0.32f),
-                    spotColor = Color.Black.copy(alpha = 0.65f)
-                )
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.linearGradient(gradient))
-                .border(1.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(18.dp)),
-            contentAlignment = Alignment.Center
+        LuxuryBronzeIconBadge(
+            accent = metalTint,
+            size = 56.dp,
+            cornerRadius = 18.dp
         ) {
-            Icon(icon, null, tint = iconTint, modifier = Modifier.size(27.dp))
+            Icon(icon, null, tint = metalTint, modifier = Modifier.size(26.dp))
         }
         Text(
             text = label,
@@ -735,7 +744,8 @@ private fun CategoryGridTile(
             text = count.toString(),
             color = textSecondary,
             fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            style = TextStyle(fontFeatureSettings = "tnum")
         )
     }
 }
@@ -752,6 +762,7 @@ private fun RecentPhotosGroupCard(
     onOpenFile: (ShareableFile) -> Unit
 ) {
     val shown = group.files.take(4)
+    val jade = Color(0xFF62D1A7)
     LiquidGlassCard(cornerRadius = 22.dp, contentPadding = PaddingValues(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -763,21 +774,16 @@ private fun RecentPhotosGroupCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF62D1A7), Color(0xFF1D7A58)))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Image, null, tint = Color(0xFF061A13), modifier = Modifier.size(16.dp))
+                    LuxuryBronzeIconBadge(accent = jade, size = 30.dp, cornerRadius = 9.dp) {
+                        Icon(Icons.Rounded.Image, null, tint = jade, modifier = Modifier.size(16.dp))
                     }
                     Text(group.folderName, color = textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
                 Text(
                     text = "${group.dateLabel} • ${group.files.size}",
                     color = textSecondary,
-                    fontSize = 11.sp
+                    fontSize = 11.sp,
+                    style = TextStyle(fontFeatureSettings = "tnum")
                 )
             }
 
@@ -859,13 +865,13 @@ private fun RecentSingleFileCard(
     onOpen: () -> Unit
 ) {
     val isApk = DeviceFileOpener.isApkFile(file.name, file.mimeType)
-    val badgeColors = when (group.category) {
-        FileCategory.VIDEOS -> listOf(Color(0xFFE8C476), Color(0xFFA07428))
-        FileCategory.AUDIO -> listOf(Color(0xFFE8A4B3), Color(0xFFA0485C))
-        FileCategory.APPS -> listOf(Color(0xFFAADBE8), Color(0xFF3E788E))
-        FileCategory.DOCUMENTS -> listOf(Color(0xFFE5AB73), Color(0xFF9A5C28))
-        FileCategory.ZIP -> listOf(Color(0xFFDDD4C1), Color(0xFF8C7E66))
-        else -> listOf(accent, Color(0xFF8C6B30))
+    val metalTint = when (group.category) {
+        FileCategory.VIDEOS -> Color(0xFFE8C476)
+        FileCategory.AUDIO -> Color(0xFFE5A3B3)
+        FileCategory.APPS -> Color(0xFF9FD4E4)
+        FileCategory.DOCUMENTS -> Color(0xFFE3AA70)
+        FileCategory.ZIP -> Color(0xFFDDD4C1)
+        else -> accent
     }
     val thumb by produceState<Bitmap?>(initialValue = null, key1 = file.id) {
         value = withContext(Dispatchers.IO) {
@@ -888,23 +894,22 @@ private fun RecentSingleFileCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Brush.linearGradient(badgeColors)),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    LuxuryBronzeIconBadge(accent = metalTint, size = 28.dp, cornerRadius = 9.dp) {
                         Icon(
                             categoryIcon(group.category),
                             null,
-                            tint = Color(0xFF171104),
-                            modifier = Modifier.size(14.dp)
+                            tint = metalTint,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                     Text(group.folderName, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Text(group.dateLabel, color = textSecondary, fontSize = 11.sp)
+                Text(
+                    text = group.dateLabel,
+                    color = textSecondary,
+                    fontSize = 11.sp,
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
             }
 
             Row(
@@ -922,14 +927,8 @@ private fun RecentSingleFileCard(
                             .clip(RoundedCornerShape(12.dp))
                     )
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Brush.linearGradient(badgeColors)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(categoryIcon(group.category), null, tint = Color(0xFF171104), modifier = Modifier.size(24.dp))
+                    LuxuryBronzeIconBadge(accent = metalTint, size = 46.dp, cornerRadius = 13.dp) {
+                        Icon(categoryIcon(group.category), null, tint = metalTint, modifier = Modifier.size(23.dp))
                     }
                 }
 
@@ -945,25 +944,23 @@ private fun RecentSingleFileCard(
                     Text(
                         text = FileCatalogRepository.formatSize(file.sizeBytes),
                         color = textSecondary,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        style = TextStyle(fontFeatureSettings = "tnum")
                     )
                 }
 
+                val btnColor = if (isApk) Color(0xFF56C99E) else accent
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (isApk) Color(0xFF34D399).copy(alpha = 0.18f) else accent.copy(alpha = 0.16f))
-                        .border(
-                            0.8.dp,
-                            if (isApk) Color(0xFF34D399).copy(alpha = 0.5f) else accent.copy(alpha = 0.45f),
-                            RoundedCornerShape(999.dp)
-                        )
+                        .background(btnColor.copy(alpha = 0.14f))
+                        .border(0.9.dp, btnColor.copy(alpha = 0.48f), RoundedCornerShape(999.dp))
                         .clickable(onClick = onOpen)
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = if (isApk) strings.installApkBtn else strings.openFileBtn,
-                        color = if (isApk) Color(0xFF34D399) else accent,
+                        color = btnColor,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1017,14 +1014,8 @@ private fun FileSelectableRow(
                         .clip(RoundedCornerShape(12.dp))
                 )
             } else {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(categoryIcon(file.category), null, tint = accent, modifier = Modifier.size(22.dp))
+                LuxuryBronzeIconBadge(accent = accent, size = 44.dp, cornerRadius = 13.dp) {
+                    Icon(categoryIcon(file.category), null, tint = accent, modifier = Modifier.size(21.dp))
                 }
             }
 
@@ -1041,10 +1032,11 @@ private fun FileSelectableRow(
                     Text(
                         text = FileCatalogRepository.formatSize(file.sizeBytes),
                         color = textSecondary,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        style = TextStyle(fontFeatureSettings = "tnum")
                     )
                     if (file.packageName == "com.jaafar.drop") {
-                        LiquidGlassBadge(text = "This App", color = Color(0xFF34D399))
+                        LiquidGlassBadge(text = "This App", color = Color(0xFF56C99E))
                     }
                 }
             }
@@ -1054,6 +1046,7 @@ private fun FileSelectableRow(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(accent.copy(alpha = 0.12f))
+                        .border(0.8.dp, accent.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
                         .clickable(onClick = onOpen)
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {

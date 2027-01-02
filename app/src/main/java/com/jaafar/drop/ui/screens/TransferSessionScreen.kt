@@ -73,12 +73,16 @@ import com.jaafar.drop.network.HotspotSessionInfo
 import com.jaafar.drop.network.SystemReadinessHelper
 import com.jaafar.drop.network.WebShareStatus
 import com.jaafar.drop.ui.components.QrBitmapImage
+import com.jaafar.drop.ui.theme.BespokeQrScanIcon
 import com.jaafar.drop.ui.theme.LiquidGlassBadge
 import com.jaafar.drop.ui.theme.LiquidGlassButton
 import com.jaafar.drop.ui.theme.LiquidGlassCard
 import com.jaafar.drop.ui.theme.LiquidRadarPulse
 import com.jaafar.drop.ui.theme.LiquidSpeedSparkline
 import com.jaafar.drop.ui.theme.LocalGlassSettings
+import com.jaafar.drop.ui.theme.LuxuryBronzeIconBadge
+import com.jaafar.drop.ui.theme.onAccentColor
+import androidx.compose.ui.text.TextStyle
 
 @Composable
 fun TransferSessionScreen(
@@ -117,7 +121,7 @@ fun TransferSessionScreen(
     val settings = LocalGlassSettings.current
     val preset = settings.preset
     val accent = Color(settings.activeAccent)
-    val emerald = Color(0xFF34D399)
+    val emerald = Color(0xFF56C99E)
     val textPrimary = Color(preset.textPrimary)
     val textSecondary = Color(preset.textSecondary)
 
@@ -263,7 +267,8 @@ fun TransferSessionScreen(
                             Text(
                                 text = "${FileCatalogRepository.formatSize(transferState.bytesTransferred)} / ${FileCatalogRepository.formatSize(transferState.totalBytes)} • Peak ${String.format("%.1f", transferState.peakSpeedMbps)} MB/s",
                                 color = textSecondary,
-                                fontSize = 11.sp
+                                fontSize = 11.sp,
+                                style = TextStyle(fontFeatureSettings = "tnum")
                             )
                         }
 
@@ -422,17 +427,12 @@ private fun SessionReceivedFilesCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background((if (isApk) emerald else accent).copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        val badgeTint = if (isApk) emerald else accent
+                        LuxuryBronzeIconBadge(accent = badgeTint, size = 40.dp, cornerRadius = 12.dp) {
                             Icon(
                                 imageVector = if (isApk) Icons.Rounded.Android else Icons.AutoMirrored.Rounded.InsertDriveFile,
                                 contentDescription = null,
-                                tint = if (isApk) emerald else accent,
+                                tint = badgeTint,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -456,6 +456,7 @@ private fun SessionReceivedFilesCard(
                                 },
                                 color = textSecondary,
                                 fontSize = 11.sp,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -498,7 +499,7 @@ private fun Jaafardrop5GhzSection(
     val context = LocalContext.current
     val settings = LocalGlassSettings.current
     val accent = Color(settings.activeAccent)
-    val emerald = Color(0xFF34D399)
+    val emerald = Color(0xFF56C99E)
     val textPrimary = Color(settings.preset.textPrimary)
     val textSecondary = Color(settings.preset.textSecondary)
 
@@ -525,7 +526,7 @@ private fun Jaafardrop5GhzSection(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Rounded.QrCodeScanner, null, tint = accent, modifier = Modifier.size(22.dp))
+                            BespokeQrScanIcon(accent = accent, modifier = Modifier.size(22.dp))
                             Text(
                                 text = if (isArabic) "امسح رمز الاستقبال" else "Scan Receiver QR",
                                 color = textPrimary,
@@ -822,7 +823,10 @@ private fun Jaafardrop5GhzSection(
                     Switch(
                         checked = autoBoostBrightness,
                         onCheckedChange = onToggleAutoBrightness,
-                        colors = SwitchDefaults.colors(checkedTrackColor = emerald)
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = emerald,
+                            checkedThumbColor = onAccentColor(emerald)
+                        )
                     )
                 }
             }

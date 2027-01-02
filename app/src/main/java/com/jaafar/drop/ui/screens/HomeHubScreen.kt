@@ -30,14 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.PersonAddAlt1
-import androidx.compose.material.icons.rounded.PhoneIphone
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
@@ -55,9 +47,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,9 +60,19 @@ import com.jaafar.drop.model.AppLanguage
 import com.jaafar.drop.model.NetworkTelemetry
 import com.jaafar.drop.model.WifiBand
 import com.jaafar.drop.network.HotspotSessionInfo
+import com.jaafar.drop.ui.theme.BespokeHistoryDialIcon
+import com.jaafar.drop.ui.theme.BespokeInviteIcon
+import com.jaafar.drop.ui.theme.BespokeIphoneIcon
+import com.jaafar.drop.ui.theme.BespokePcIcon
+import com.jaafar.drop.ui.theme.BespokeQrScanIcon
+import com.jaafar.drop.ui.theme.BespokeReceiveIcon
+import com.jaafar.drop.ui.theme.BespokeSendIcon
+import com.jaafar.drop.ui.theme.BespokeVaultBoltIcon
+import com.jaafar.drop.ui.theme.DamascusGuillocheFiligree
 import com.jaafar.drop.ui.theme.LiquidGlassBadge
 import com.jaafar.drop.ui.theme.LiquidGlassCard
 import com.jaafar.drop.ui.theme.LocalGlassSettings
+import com.jaafar.drop.ui.theme.LuxuryBronzeIconBadge
 import com.jaafar.drop.ui.theme.onAccentColor
 
 @Composable
@@ -137,27 +139,36 @@ fun HomeHubScreen(
             .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 108.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Minimalist Luxury Header
+        // Minimalist Luxury Header with Tracked Champagne-Gold Eyebrow
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    text = strings.appTitle,
-                    color = silkIvory,
-                    fontSize = 27.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.6).sp
+                    text = if (is5GhzLive) "5 GHZ DIRECT • LIVE" else "5 GHZ DIRECT • ROYAL",
+                    color = accent.copy(alpha = 0.88f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.6.sp
                 )
-                LiquidGlassBadge(
-                    text = if (is5GhzLive) "5 GHz" else "Royal",
-                    color = accent
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = strings.appTitle,
+                        color = silkIvory,
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp
+                    )
+                    LiquidGlassBadge(
+                        text = if (is5GhzLive) "5 GHz" else "Royal",
+                        color = accent
+                    )
+                }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -169,7 +180,7 @@ fun HomeHubScreen(
                     onClick = onOpenQrScanner
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.QrCodeScanner, null, tint = silkIvory, modifier = Modifier.size(19.dp))
+                        BespokeQrScanIcon(accent = silkIvory, modifier = Modifier.size(20.dp))
                     }
                 }
                 LiquidGlassCard(
@@ -180,7 +191,7 @@ fun HomeHubScreen(
                     onClick = onOpenHistory
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.History, null, tint = accent, modifier = Modifier.size(20.dp))
+                        BespokeHistoryDialIcon(accent = accent, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -189,43 +200,53 @@ fun HomeHubScreen(
         Spacer(modifier = Modifier.weight(0.95f))
 
         // HERO CENTERPIECE: Sculpted Damascus Gold (Send) + Royal Obsidian Gold-Rimmed (Receive)
-        Row(
+        // Anchored over low-opacity Damascene 8-point rosette & horological guilloche filigree
+        Box(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.Top
+            contentAlignment = Alignment.Center
         ) {
-            DamascusHeroOrb(
-                label = strings.sendFiles,
-                subtitle = if (isArabic) "امسح QR للإرسال" else "Scan QR",
-                badge = if (selectedCount > 0) "$selectedCount" else null,
-                icon = Icons.AutoMirrored.Rounded.Send,
-                isSolidGold = true,
+            DamascusGuillocheFiligree(
                 accent = accent,
-                secondary = bronzeDeep,
-                auraPhase = auraPhase,
-                textPrimary = silkIvory,
-                textSecondary = textSecondary,
-                onClick = onStartSendFlow,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.size(316.dp),
+                intensity = 1.05f,
+                showStarRosette = true
             )
-            Spacer(Modifier.width(12.dp))
-            DamascusHeroOrb(
-                label = strings.receiveFiles,
-                subtitle = if (isArabic) "اعرض رمز QR" else "Show QR",
-                badge = null,
-                icon = Icons.Rounded.Download,
-                isSolidGold = false,
-                accent = accent,
-                secondary = secondary,
-                auraPhase = 1f - auraPhase,
-                textPrimary = silkIvory,
-                textSecondary = textSecondary,
-                onClick = onStartReceiveFlow,
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.Top
+            ) {
+                DamascusHeroOrb(
+                    label = strings.sendFiles,
+                    subtitle = if (isArabic) "امسح QR للإرسال" else "Scan QR",
+                    badge = if (selectedCount > 0) "$selectedCount" else null,
+                    isSolidGold = true,
+                    accent = accent,
+                    secondary = bronzeDeep,
+                    auraPhase = auraPhase,
+                    textPrimary = silkIvory,
+                    textSecondary = textSecondary,
+                    onClick = onStartSendFlow,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(12.dp))
+                DamascusHeroOrb(
+                    label = strings.receiveFiles,
+                    subtitle = if (isArabic) "اعرض رمز QR" else "Show QR",
+                    badge = null,
+                    isSolidGold = false,
+                    accent = accent,
+                    secondary = secondary,
+                    auraPhase = 1f - auraPhase,
+                    textPrimary = silkIvory,
+                    textSecondary = textSecondary,
+                    onClick = onStartReceiveFlow,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(42.dp))
+        Spacer(modifier = Modifier.height(34.dp))
 
         // Unified 3-Column Obsidian-Gold Smoked Glass Dock (PC | iOS | Invite)
         LiquidGlassCard(
@@ -241,39 +262,48 @@ fun HomeHubScreen(
             ) {
                 LuxuryDockTile(
                     label = strings.connectPc,
-                    icon = Icons.Rounded.Computer,
                     tint = accent,
                     textPrimary = silkIvory,
                     onClick = onConnectPc,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    iconContent = { BespokePcIcon(accent = accent, modifier = Modifier.size(27.dp)) }
                 )
                 Box(
                     modifier = Modifier
                         .width(0.8.dp)
-                        .height(48.dp)
-                        .background(accent.copy(alpha = 0.16f))
+                        .height(52.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, accent.copy(alpha = 0.24f), Color.Transparent)
+                            )
+                        )
                 )
+                val iosTint = if (preset.isDark) Color(0xFFEEE2C8) else Color(0xFF5A4319)
                 LuxuryDockTile(
                     label = strings.connectIos,
-                    icon = Icons.Rounded.PhoneIphone,
-                    tint = if (preset.isDark) Color(0xFFEEE2C8) else Color(0xFF5A4319),
+                    tint = iosTint,
                     textPrimary = silkIvory,
                     onClick = onConnectIos,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    iconContent = { BespokeIphoneIcon(accent = iosTint, modifier = Modifier.size(27.dp)) }
                 )
                 Box(
                     modifier = Modifier
                         .width(0.8.dp)
-                        .height(48.dp)
-                        .background(accent.copy(alpha = 0.16f))
+                        .height(52.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, accent.copy(alpha = 0.24f), Color.Transparent)
+                            )
+                        )
                 )
                 LuxuryDockTile(
                     label = strings.inviteFriends,
-                    icon = Icons.Rounded.PersonAddAlt1,
                     tint = secondary,
                     textPrimary = silkIvory,
                     onClick = onInviteFriends,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    iconContent = { BespokeInviteIcon(accent = secondary, modifier = Modifier.size(27.dp)) }
                 )
             }
         }
@@ -343,17 +373,16 @@ fun HomeHubScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Bolt,
-                            contentDescription = null,
-                            tint = if (is5GhzLive) emerald else accent,
-                            modifier = Modifier.size(15.dp)
+                        BespokeVaultBoltIcon(
+                            accent = if (is5GhzLive) emerald else accent,
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = liveDetail,
                             color = textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -371,7 +400,6 @@ private fun DamascusHeroOrb(
     label: String,
     subtitle: String,
     badge: String?,
-    icon: ImageVector,
     isSolidGold: Boolean,
     accent: Color,
     secondary: Color,
@@ -413,11 +441,10 @@ private fun DamascusHeroOrb(
             end = Offset(220f, 220f)
         )
     }
-    val iconTint = if (isSolidGold) onAccentColor(accent) else accent
     val rimBrush = if (isSolidGold) {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.78f), secondary.copy(alpha = 0.45f)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.80f), secondary.copy(alpha = 0.45f)))
     } else {
-        Brush.linearGradient(listOf(accent.copy(alpha = 0.92f), accent.copy(alpha = 0.30f), accent.copy(alpha = 0.72f)))
+        Brush.linearGradient(listOf(accent.copy(alpha = 0.92f), accent.copy(alpha = 0.28f), accent.copy(alpha = 0.72f)))
     }
 
     Column(
@@ -448,12 +475,12 @@ private fun DamascusHeroOrb(
                     radius = size.minDimension * 0.52f
                 )
                 drawCircle(
-                    color = accent.copy(alpha = 0.20f),
+                    color = accent.copy(alpha = 0.22f),
                     radius = outerR,
                     style = Stroke(width = 1.dp.toPx())
                 )
                 drawCircle(
-                    color = accent.copy(alpha = 0.10f),
+                    color = accent.copy(alpha = 0.11f),
                     radius = outerR + 6.dp.toPx(),
                     style = Stroke(width = 0.7.dp.toPx())
                 )
@@ -486,12 +513,23 @@ private fun DamascusHeroOrb(
                     .border(width = if (isSolidGold) 1.3.dp else 1.7.dp, brush = rimBrush, shape = CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = iconTint,
-                    modifier = Modifier.size(38.dp)
-                )
+                if (isSolidGold) {
+                    val ink = onAccentColor(accent)
+                    BespokeSendIcon(
+                        tintTop = ink,
+                        tintShadow = Color(
+                            red = (ink.red * 0.7f + accent.red * 0.22f).coerceIn(0f, 1f),
+                            green = (ink.green * 0.7f + accent.green * 0.22f).coerceIn(0f, 1f),
+                            blue = (ink.blue * 0.7f + accent.blue * 0.22f).coerceIn(0f, 1f)
+                        ),
+                        modifier = Modifier.size(40.dp)
+                    )
+                } else {
+                    BespokeReceiveIcon(
+                        accent = accent,
+                        modifier = Modifier.size(40.dp)
+                    )
+                }
             }
 
             if (badge != null) {
@@ -509,7 +547,8 @@ private fun DamascusHeroOrb(
                         text = badge,
                         color = accent,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(fontFeatureSettings = "tnum")
                     )
                 }
             }
@@ -538,13 +577,12 @@ private fun DamascusHeroOrb(
 @Composable
 private fun LuxuryDockTile(
     label: String,
-    icon: ImageVector,
     tint: Color,
     textPrimary: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconContent: @Composable () -> Unit
 ) {
-    val preset = LocalGlassSettings.current.preset
     val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -566,23 +604,12 @@ private fun LuxuryDockTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    if (preset.isDark) Brush.linearGradient(listOf(tint.copy(alpha = 0.20f), Color(0xFF141009)))
-                    else Brush.linearGradient(listOf(tint.copy(alpha = 0.16f), tint.copy(alpha = 0.08f)))
-                )
-                .border(0.9.dp, tint.copy(alpha = 0.42f), RoundedCornerShape(16.dp)),
-            contentAlignment = Alignment.Center
+        LuxuryBronzeIconBadge(
+            accent = tint,
+            size = 54.dp,
+            cornerRadius = 17.dp
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(23.dp)
-            )
+            iconContent()
         }
         Text(
             text = label,
